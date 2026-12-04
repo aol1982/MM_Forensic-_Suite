@@ -107,17 +107,31 @@ Todas las rutas (salvo `/api/health`) exigen `Authorization: Bearer <token>`.
 | GET | `/api/devices` | Equipos conectados por USB |
 | GET | `/api/devices/{udid}?refresh=true` | Ficha completa de un equipo |
 | POST | `/api/devices/{udid}/pair` | Lanza «¿Confiar en esta computadora?» |
+| POST | `/api/devices/{udid}/quick-scan` | Inicia el escaneo rápido (progreso por WebSocket) |
+| GET | `/api/scans/{scan_id}` | Informe de un escaneo |
 | GET | `/api/tunnel` | Estado del túnel RemoteXPC |
 | POST | `/api/tunnel/start` | Inicia tunneld con elevación (iOS 17+) |
 | POST | `/api/shutdown` | Cierre ordenado |
-| WS | `/ws?token=…` | Eventos: `hello`, `device_attached`, `device_updated`, `device_detached`, `usbmux_error`, `tunnel_status`, `log` |
+| WS | `/ws?token=…` | Eventos: `hello`, `device_attached`, `device_updated`, `device_detached`, `usbmux_error`, `scan_progress`, `scan_finished`, `tunnel_status`, `log` |
 
 ## Hoja de ruta
 
 - [x] Pantalla de conexión y detección automática
-- [ ] Escaneo rápido: apps (sideload / empresariales), perfiles de configuración, MDM, certificados raíz, `shutdown.log`
+- [x] Escaneo rápido: apps (sideload / empresariales), perfiles de configuración, MDM, supervisión, registros de fallos contra IoC y `shutdown.log` (si existe un sysdiagnose en el equipo)
 - [ ] Extracción profunda: backup cifrado, sysdiagnose, `mvt-ios` con IoCs actualizados
 - [ ] Dashboard por severidad, informe PDF/JSON con SHA-256 y limpieza segura
+
+## Escaneo rápido
+
+Todo el acceso al dispositivo es de solo lectura. Pasos:
+
+1. **Indicadores IoC**: `mvt` descarga y carga los indicadores públicos (Amnistía Internacional, Citizen Lab y otros). Sin red se usan los ya descargados; si no hay ninguno, el informe lo indica y el análisis continúa con heurísticas.
+2. **Aplicaciones**: se clasifican por firma en App Store, empresarial/ad-hoc, desarrollo (sideload) o sistema, y se comparan con IoC de identificadores de apps.
+3. **Perfiles, MDM y supervisión**: perfiles instalados, perfiles no eliminables, inscripción MDM y supervisión.
+4. **Registros de fallos**: nombres de proceso comparados con IoC (procesos conocidos de Pegasus y otros).
+5. **shutdown.log**: si el equipo guarda un sysdiagnose, se copia (con SHA-256), se extrae `shutdown.log` y se buscan procesos ejecutados desde rutas anómalas como `/private/var/db` o `/private/var/tmp`.
+
+Cada informe se guarda en JSON en `<carpeta de trabajo>/reports/<scan_id>.json`, y la evidencia copiada en `<carpeta de trabajo>/evidence/<scan_id>/`.
 
 ## Pendiente de validar con dispositivo real
 

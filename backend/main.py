@@ -29,9 +29,11 @@ from starlette.applications import Starlette
 from app import __version__
 from app.config import ALLOWED_ORIGINS, Settings
 from app.device_scanner import DeviceScanner, DeviceScannerError
+from app.device_services import DeviceServices
 from app.elevation import TunnelManager, run_tunneld_blocking
 from app.host_env import collect_host_environment
-from app.models import ActionResult, DeviceInfo, HostEnvironment, TunnelStatus
+from app.models import ActionResult, DeviceInfo, HostEnvironment, ScanReport, TrustState, TunnelStatus
+from app.quick_scan import QuickScan
 from app.security import build_token_dependency, verify_ws_token
 from app.ws_manager import ConnectionManager, WebSocketLogHandler
 
@@ -115,6 +117,52 @@ def create_app(settings: Settings) -> FastAPI:
             message=messages.get(info.trust_state.value, info.error or "No se pudo emparejar"),
             device=info,
         )
+
+    # -------------------------------------------------------------- escaneos
+    scans: dict[str, ScanReport] = {}
+    running: dict[str, asyncio.Task] = {}  # udid -> tarea en curso
+
+    @app.post("/api/devices/{udid}/quick-scan", response_model=ScanReport, dependencies=auth)
+    async def start_quick_scan(udid: str) -> ScanReport:
+        if udid in running and not running[udid].done():
+            raise HTTPException(409, "Ya hay un escaneo en curso para este equipo")
+        try:
+            device = await scanner.get_device(udid)
+        except DeviceScannerError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        if device.trust_state != TrustState.TRUSTED:
+            raise HTTPException(409, "El equipo debe estar emparejado antes de escanear")
+
+        scan = QuickScan(udid, settings.work_dir, DeviceServices, device=device)
+        scans[scan.report.scan_id] = scan.report
+
+        async def progress(report: ScanReport, percent: int, message: str) -> None:
+            await manager.broadcast("scan_progress", {
+                "scan_id": report.scan_id,
+                "udid": report.udid,
+                "percent": percent,
+                "message": message,
+                "steps": [st.model_dump() for st in report.steps],
+            })
+
+        async def runner() -> None:
+            log.info("Escaneo rápido iniciado (%s)", scan.report.scan_id)
+            report = await scan.run(progress)
+            s = report.summary
+            log.info(
+                "Escaneo rápido terminado: %d críticos, %d advertencias",
+                s["critical"], s["warning"],
+            )
+            await manager.broadcast("scan_finished", report.model_dump(mode="json"))
+
+        running[udid] = asyncio.create_task(runner(), name=f"quick-scan-{udid}")
+        return scan.report
+
+    @app.get("/api/scans/{scan_id}", response_model=ScanReport, dependencies=auth)
+    async def get_scan(scan_id: str) -> ScanReport:
+        if scan_id not in scans:
+            raise HTTPException(404, "Escaneo no encontrado")
+        return scans[scan_id]
 
     @app.get("/api/tunnel", response_model=TunnelStatus, dependencies=auth)
     async def tunnel_status() -> TunnelStatus:

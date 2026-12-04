@@ -6,6 +6,8 @@ import { DeviceCard } from "./components/DeviceCard";
 import { TrustWizard } from "./components/TrustWizard";
 import { LiveLog } from "./components/LiveLog";
 import { EmptyState } from "./components/EmptyState";
+import { ScanProgressPanel } from "./components/ScanProgressPanel";
+import { ScanResults } from "./components/ScanResults";
 
 export default function App() {
   const engine = useEngine();
@@ -21,7 +23,9 @@ export default function App() {
   const device = engine.devices.find((d) => d.udid === selected) ?? null;
   const needsTunnel = engine.devices.some((d) => d.requires_tunnel);
   const ready = engine.phase === "online";
-  const canScan = device?.trust_state === "trusted";
+  const scanning = device ? engine.scanProgress[device.udid] : undefined;
+  const report = device ? engine.scanReports[device.udid] : undefined;
+  const canScan = device?.trust_state === "trusted" && !scanning;
 
   return (
     <div className="flex h-full flex-col">
@@ -55,10 +59,14 @@ export default function App() {
                 Dispositivos conectados <span className="text-slate-600">({engine.devices.length})</span>
               </h2>
               <div className="flex gap-2">
-                <button className="btn-ghost" disabled={!canScan} title="Disponible en el siguiente módulo">
-                  Escaneo rápido
+                <button
+                  className="btn-ghost"
+                  disabled={!canScan}
+                  onClick={() => device && engine.startQuickScan(device.udid)}
+                >
+                  {scanning ? `Escaneando… ${scanning.percent}%` : "Escaneo rápido"}
                 </button>
-                <button className="btn-primary" disabled={!canScan} title="Disponible en el siguiente módulo">
+                <button className="btn-primary" disabled title="Disponible en el siguiente módulo">
                   Extracción profunda
                 </button>
               </div>
@@ -80,6 +88,10 @@ export default function App() {
                 ))}
                 {device && device.trust_state !== "trusted" && (
                   <TrustWizard device={device} onPair={() => engine.pair(device.udid)} />
+                )}
+                {scanning && <ScanProgressPanel progress={scanning} />}
+                {!scanning && report && (
+                  <ScanResults report={report} onRescan={() => engine.startQuickScan(report.udid)} />
                 )}
               </>
             )}

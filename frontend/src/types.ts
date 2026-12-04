@@ -84,3 +84,75 @@ export interface LogEntry {
   source: string;
   message: string;
 }
+
+export type Severity = "critical" | "warning" | "info" | "clean";
+
+export interface Finding {
+  severity: Severity;
+  category: "apps" | "profiles" | "mdm" | "certificates" | "crashes" | "shutdown" | "iocs";
+  title: string;
+  detail: string;
+  evidence: Record<string, unknown>;
+}
+
+export interface AppRecord {
+  bundle_id: string;
+  name: string | null;
+  version: string | null;
+  origin: "app_store" | "enterprise" | "developer" | "system" | "unknown";
+  signer: string | null;
+  ioc: Record<string, unknown> | null;
+}
+
+export interface ProfileRecord {
+  identifier: string;
+  name: string | null;
+  organization: string | null;
+  description: string | null;
+  uuid: string | null;
+  removal_disallowed: boolean;
+  active: boolean | null;
+}
+
+export interface CrashRecord {
+  path: string;
+  process: string;
+  size: number | null;
+  modified: string | null;
+  ioc: Record<string, unknown> | null;
+}
+
+export interface StepStatus {
+  id: string;
+  label: string;
+  status: "pending" | "running" | "done" | "skipped" | "error";
+  detail: string;
+}
+
+export interface ScanReport {
+  scan_id: string;
+  kind: "quick";
+  udid: string;
+  device: DeviceInfo | null;
+  started_at: string;
+  finished_at: string | null;
+  status: "running" | "finished" | "failed";
+  error: string | null;
+  ioc_status: string;
+  steps: StepStatus[];
+  findings: Finding[];
+  apps: AppRecord[];
+  profiles: ProfileRecord[];
+  crashes: CrashRecord[];
+  artifacts: Record<string, string>;
+  summary: Record<Severity, number>;
+  verdict: Severity;
+}
+
+export interface ScanProgress {
+  scan_id: string;
+  udid: string;
+  percent: number;
+  message: string;
+  steps: StepStatus[];
+}

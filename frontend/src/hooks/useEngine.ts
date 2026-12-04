@@ -8,6 +8,8 @@ import type {
   HostEnvironment,
   LogEntry,
   LogLevel,
+  ScanProgress,
+  ScanReport,
   TunnelStatus,
 } from "../types";
 
@@ -24,6 +26,8 @@ export function useEngine() {
   const [tunnel, setTunnel] = useState<TunnelStatus | null>(null);
   const [tunnelBusy, setTunnelBusy] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [scanProgress, setScanProgress] = useState<Record<string, ScanProgress>>({});
+  const [scanReports, setScanReports] = useState<Record<string, ScanReport>>({});
 
   const client = useRef<EngineClient | null>(null);
   const logId = useRef(0);
@@ -140,6 +144,21 @@ export function useEngine() {
         case "usbmux_error":
           log("error", `usbmux: ${(ev.payload as { message: string }).message}`, "usb", ev.ts);
           break;
+        case "scan_progress": {
+          const p = ev.payload as ScanProgress;
+          setScanProgress((prev) => ({ ...prev, [p.udid]: p }));
+          break;
+        }
+        case "scan_finished": {
+          const r = ev.payload as ScanReport;
+          setScanReports((prev) => ({ ...prev, [r.udid]: r }));
+          setScanProgress((prev) => {
+            const next = { ...prev };
+            delete next[r.udid];
+            return next;
+          });
+          break;
+        }
         case "tunnel_status":
           setTunnel(ev.payload as TunnelStatus);
           break;
@@ -224,6 +243,27 @@ export function useEngine() {
     [log],
   );
 
+  const startQuickScan = useCallback(
+    async (udid: string) => {
+      if (!client.current) return;
+      try {
+        const r = await client.current.post<ScanReport>(`/api/devices/${encodeURIComponent(udid)}/quick-scan`);
+        setScanReports((prev) => {
+          const next = { ...prev };
+          delete next[udid];
+          return next;
+        });
+        setScanProgress((prev) => ({
+          ...prev,
+          [udid]: { scan_id: r.scan_id, udid, percent: 0, message: "Iniciando escaneo…", steps: r.steps },
+        }));
+      } catch (e) {
+        log("error", `No se pudo iniciar el escaneo: ${String(e)}`, "escaneo");
+      }
+    },
+    [log],
+  );
+
   const startTunnel = useCallback(async () => {
     if (!client.current) return;
     setTunnelBusy(true);
@@ -253,6 +293,9 @@ export function useEngine() {
     tunnel,
     tunnelBusy,
     logs,
+    scanProgress,
+    scanReports,
+    startQuickScan,
     refreshHost,
     pair,
     startTunnel,

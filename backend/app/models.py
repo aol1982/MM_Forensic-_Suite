@@ -4,7 +4,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 
 class TrustState(str, Enum):
@@ -74,3 +74,85 @@ class ActionResult(BaseModel):
     ok: bool
     message: str
     device: DeviceInfo | None = None
+
+
+# ------------------------------------------------------------------ escaneos
+Severity = Literal["critical", "warning", "info", "clean"]
+
+
+class Finding(BaseModel):
+    severity: Severity
+    category: Literal["apps", "profiles", "mdm", "certificates", "crashes", "shutdown", "iocs"]
+    title: str
+    detail: str
+    evidence: dict = Field(default_factory=dict)
+
+
+class AppRecord(BaseModel):
+    bundle_id: str
+    name: str | None = None
+    version: str | None = None
+    origin: Literal["app_store", "enterprise", "developer", "system", "unknown"]
+    signer: str | None = None
+    ioc: dict | None = None
+
+
+class ProfileRecord(BaseModel):
+    identifier: str
+    name: str | None = None
+    organization: str | None = None
+    description: str | None = None
+    uuid: str | None = None
+    removal_disallowed: bool = False
+    active: bool | None = None
+
+
+class CrashRecord(BaseModel):
+    path: str
+    process: str
+    size: int | None = None
+    modified: str | None = None
+    ioc: dict | None = None
+
+
+class StepStatus(BaseModel):
+    id: str
+    label: str
+    status: Literal["pending", "running", "done", "skipped", "error"] = "pending"
+    detail: str = ""
+
+
+class ScanReport(BaseModel):
+    scan_id: str
+    kind: Literal["quick"] = "quick"
+    udid: str
+    device: DeviceInfo | None = None
+    started_at: str
+    finished_at: str | None = None
+    status: Literal["running", "finished", "failed"] = "running"
+    error: str | None = None
+    ioc_status: str = ""
+    steps: list[StepStatus] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+    apps: list[AppRecord] = Field(default_factory=list)
+    profiles: list[ProfileRecord] = Field(default_factory=list)
+    crashes: list[CrashRecord] = Field(default_factory=list)
+    artifacts: dict[str, str] = Field(default_factory=dict, description="ruta local -> SHA-256")
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def summary(self) -> dict[str, int]:
+        counts = {"critical": 0, "warning": 0, "info": 0, "clean": 0}
+        for f in self.findings:
+            counts[f.severity] += 1
+        return counts
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def verdict(self) -> Severity:
+        s = self.summary
+        if s["critical"]:
+            return "critical"
+        if s["warning"]:
+            return "warning"
+        return "clean"
