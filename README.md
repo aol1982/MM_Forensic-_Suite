@@ -67,6 +67,14 @@ npm install
 npm run tauri dev
 ```
 
+### Mac con procesador Intel
+
+Homebrew ya no da soporte a Intel: instala Python y Node con los instaladores oficiales de python.org y nodejs.org, y Rust con rustup. Las versiones recientes de `cryptography` no publican binarios para Intel, así que evita que pip intente compilarla:
+
+```bash
+pip install --only-binary=cryptography -r requirements-dev.txt
+```
+
 ### Iterar en el motor sin recompilar el sidecar
 
 ```bash
