@@ -24,6 +24,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.applications import Starlette
 
 from app import __version__
 from app.config import ALLOWED_ORIGINS, Settings
@@ -163,6 +164,20 @@ def create_app(settings: Settings) -> FastAPI:
     return app
 
 
+def as_plain_asgi(app: FastAPI):
+    """Sirve la app sin la capa de telemetría nativa de FastAPI.
+
+    Algunas combinaciones recientes de FastAPI y opentelemetry-api fallan en
+    cada petición (TypeError en get_logger). El motor no usa telemetría, así
+    que se ejecuta directamente la pila de Starlette (middlewares + rutas).
+    """
+
+    async def asgi(scope, receive, send):
+        await Starlette.__call__(app, scope, receive, send)
+
+    return asgi
+
+
 def _watch_parent() -> None:
     """Si la interfaz muere, stdin se cierra: el motor termina para no quedar huérfano."""
 
@@ -213,7 +228,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.parent_watch:
         _watch_parent()
 
-    config = uvicorn.Config(create_app(settings), log_level="warning", access_log=False)
+    config = uvicorn.Config(as_plain_asgi(create_app(settings)), log_level="warning", access_log=False)
     server = uvicorn.Server(config)
     asyncio.run(server.serve(sockets=[sock]))
 
