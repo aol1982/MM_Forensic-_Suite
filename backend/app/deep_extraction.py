@@ -322,7 +322,22 @@ class DeepExtraction:
     def _mvt_line(self, step_id: str, line: str) -> None:
         if not line:
             return
-        log.info("mvt: %s", line[-300:])
+        if step_id == "decrypt":
+            # mvt escribe varias líneas por archivo descifrado: solo se cuentan.
+            if "Decrypted file" in line:
+                self._decrypted_files = getattr(self, "_decrypted_files", 0) + 1
+                n = self._decrypted_files
+                self._emit_threadsafe("decrypt", min(n / 40000, 0.95), f"Descifrando la copia… {n:,} archivos")
+                if n % 5000 == 0:
+                    log.info("mvt: %s archivos descifrados", f"{n:,}")
+                return
+            if re.search(r"WARNING|ERROR|CRITICAL|Traceback|Failed|Unable", line):
+                log.warning("mvt: %s", line[-300:])
+            return
+
+        if re.search(r"WARNING|ERROR|CRITICAL|Traceback|detected|Running module|Loaded", line, re.I):
+            level = logging.WARNING if re.search(r"WARNING|ERROR|CRITICAL|Traceback", line) else logging.INFO
+            log.log(level, "mvt: %s", line[-300:])
         if step_id == "mvt" and MVT_MODULE_RE.search(line):
             self._mvt_modules_seen = getattr(self, "_mvt_modules_seen", 0) + 1
             frac = min(self._mvt_modules_seen / 45, 0.95)  # ~45 módulos en un respaldo iOS
