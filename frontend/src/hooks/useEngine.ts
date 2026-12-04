@@ -62,12 +62,22 @@ export function useEngine() {
       setEngineError(`El motor se detuvo (código ${String(code)})`);
     }).then((u) => cleanups.push(u));
     onEngineEvent("engine://error", (msg) => setEngineError(String(msg))).then((u) => cleanups.push(u));
+    onEngineEvent("engine://stderr", (line) => {
+      const text = String(line).trim();
+      if (!text) return;
+      const level: LogLevel = /Traceback|Error|ERROR|CRITICAL/.test(text)
+        ? "error"
+        : /WARNING/.test(text)
+          ? "warning"
+          : "debug";
+      log(level, text, "motor");
+    }).then((u) => cleanups.push(u));
 
     return () => {
       disposed = true;
       cleanups.forEach((fn) => fn());
     };
-  }, []);
+  }, [log]);
 
   const refreshHost = useCallback(async () => {
     if (!client.current) return;
@@ -165,7 +175,20 @@ export function useEngine() {
       };
     };
 
-    c.get("/api/health")
+    const waitHealthy = async () => {
+      let lastError: unknown;
+      for (let i = 0; i < 20 && !closed; i++) {
+        try {
+          return await c.get("/api/health");
+        } catch (e) {
+          lastError = e;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      throw lastError;
+    };
+
+    waitHealthy()
       .then(() => {
         log("info", `Motor forense ${conn.version} en ${conn.base_url}`, "motor");
         open();

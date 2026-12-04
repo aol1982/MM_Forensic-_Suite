@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.parent_watch:
         _watch_parent()
 
-    config = uvicorn.Config(create_app(settings), log_level="warning", access_log=False, ws="websockets")
+    config = uvicorn.Config(create_app(settings), log_level="warning", access_log=False)
     server = uvicorn.Server(config)
     asyncio.run(server.serve(sockets=[sock]))
 

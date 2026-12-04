@@ -100,13 +100,16 @@ fn spawn_engine(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 CommandEvent::Stderr(bytes) => {
-                    let _ = handle.emit("engine://stderr", String::from_utf8_lossy(&bytes).to_string());
+                    let line = String::from_utf8_lossy(&bytes).to_string();
+                    eprintln!("[motor] {}", line.trim_end());
+                    let _ = handle.emit("engine://stderr", line);
                 }
                 CommandEvent::Error(err) => {
                     *handle.state::<EngineState>().last_error.lock().unwrap() = Some(err.clone());
                     let _ = handle.emit("engine://error", err);
                 }
                 CommandEvent::Terminated(payload) => {
+                    eprintln!("[motor] terminó con código {:?}", payload.code);
                     let st = handle.state::<EngineState>();
                     *st.info.lock().unwrap() = None;
                     *st.child.lock().unwrap() = None;
