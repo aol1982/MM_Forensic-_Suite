@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+backend/build/
+backend/dist/
+
+# Node / Vite
+node_modules/
+frontend/dist/
+frontend/.env
+*.log
+
+# Tauri / Rust
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
+frontend/src-tauri/binaries/forensic-engine-*
+
+# Evidencia: nunca versionar datos de dispositivos
+evidence/
+backups/
+*.sysdiagnose.tar.gz
+*.ips
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

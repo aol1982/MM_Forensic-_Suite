@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permisos de la ventana principal. El sidecar se lanza desde Rust, no desde JavaScript.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,116 @@
+# iOS Info Extrac
+
+Aplicación de escritorio para **macOS, Linux y Windows** que realiza auditorías forenses locales de **iPhone (iOS)** e **iPad (iPadOS)** en busca de indicadores de compromiso (spyware tipo Pegasus, stalkerware, perfiles y certificados no autorizados).
+
+> Uso exclusivo con **autorización expresa del propietario** del dispositivo.
+
+| Capa | Tecnología |
+|---|---|
+| Interfaz | Tauri v2 · React 18 · TypeScript · Tailwind CSS v4 |
+| Motor forense | Python 3.11+ · FastAPI · WebSockets · empaquetado con PyInstaller como *sidecar* |
+| iOS / iPadOS | `pymobiledevice3` (USB, lockdown, RemoteXPC) · `mvt` (Mobile Verification Toolkit) |
+
+## Estructura
+
+```
+.
+├── backend/                     Motor forense (Python)
+│   ├── main.py                  API HTTP + WebSocket, arranque del sidecar
+│   ├── app/
+│   │   ├── device_scanner.py    Detección USB, identificación iPhone/iPad, emparejamiento
+│   │   ├── host_env.py          Verificación del SO anfitrión (usbmuxd / Apple Mobile Device Support)
+│   │   ├── elevation.py         Túnel RemoteXPC (iOS 17+) con elevación por plataforma
+│   │   ├── security.py          Token compartido interfaz ↔ motor
+│   │   ├── ws_manager.py        Difusión de eventos y logs en tiempo real
+│   │   ├── models.py            Esquemas Pydantic
+│   │   ├── product_names.py     ProductType → nombre comercial
+│   │   └── product_names.json
+│   ├── tests/
+│   ├── scripts/build_sidecar.py Compila con PyInstaller y copia el binario a Tauri
+│   ├── forensic_engine.spec
+│   └── requirements*.txt
+├── frontend/                    Interfaz de escritorio
+│   ├── src/                     React (pantalla de conexión)
+│   │   ├── hooks/useEngine.ts   Conexión al motor, WebSocket, estado global
+│   │   ├── lib/engine.ts        Cliente HTTP/WS + puente con Tauri
+│   │   └── components/          Header, HostPanel, DeviceCard, TrustWizard, LiveLog…
+│   └── src-tauri/               Proceso nativo (Rust): lanza y supervisa el sidecar
+└── docs/ARQUITECTURA.md         IPC, seguridad y elevación de privilegios
+```
+
+## Requisitos por sistema
+
+| SO | Requisito |
+|---|---|
+| macOS 12+ | Nada adicional (usbmuxd viene con el sistema). Xcode CLT para compilar. |
+| Linux | `usbmuxd`, `libimobiledevice-utils`, `policykit-1` (pkexec). Debian/Ubuntu: `sudo apt install usbmuxd libimobiledevice-utils policykit-1` |
+| Windows 10/11 | **Apple Mobile Device Support**: instala iTunes (versión de apple.com) o la app *Dispositivos Apple* de Microsoft Store. WebView2 (incluido en Windows 11). |
+
+Para compilar: Python 3.11+, Node.js 20+, Rust estable ([prerrequisitos de Tauri](https://v2.tauri.app/start/prerequisites/)).
+
+## Puesta en marcha (desarrollo)
+
+```bash
+# 1. Motor
+cd backend
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+pytest
+
+# 2. Sidecar (binario que Tauri lanza)
+python scripts/build_sidecar.py
+
+# 3. Interfaz
+cd ../frontend
+npm install
+npm run tauri dev
+```
+
+### Iterar en el motor sin recompilar el sidecar
+
+```bash
+# Terminal 1
+cd backend && FE_TOKEN=dev-token python main.py --port 8765
+
+# Terminal 2
+cd frontend && cp .env.example .env
+FE_EXTERNAL_ENGINE=1 npm run tauri dev      # o solo `npm run dev` para verla en el navegador
+```
+
+## Compilar instaladores
+
+```bash
+cd backend && python scripts/build_sidecar.py
+cd ../frontend && npm run tauri build
+```
+
+Cada plataforma genera sus propios instaladores (`.dmg`/`.app`, `.AppImage`/`.deb`, `.msi`/`.exe`); se compila en cada SO o en CI con una matriz de runners.
+
+## API del motor
+
+Todas las rutas (salvo `/api/health`) exigen `Authorization: Bearer <token>`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/health` | Estado y versión |
+| GET | `/api/host` | Verificación del SO anfitrión, drivers, disco libre |
+| GET | `/api/devices` | Equipos conectados por USB |
+| GET | `/api/devices/{udid}?refresh=true` | Ficha completa de un equipo |
+| POST | `/api/devices/{udid}/pair` | Lanza «¿Confiar en esta computadora?» |
+| GET | `/api/tunnel` | Estado del túnel RemoteXPC |
+| POST | `/api/tunnel/start` | Inicia tunneld con elevación (iOS 17+) |
+| POST | `/api/shutdown` | Cierre ordenado |
+| WS | `/ws?token=…` | Eventos: `hello`, `device_attached`, `device_updated`, `device_detached`, `usbmux_error`, `tunnel_status`, `log` |
+
+## Hoja de ruta
+
+- [x] Pantalla de conexión y detección automática
+- [ ] Escaneo rápido: apps (sideload / empresariales), perfiles de configuración, MDM, certificados raíz, `shutdown.log`
+- [ ] Extracción profunda: backup cifrado, sysdiagnose, `mvt-ios` con IoCs actualizados
+- [ ] Dashboard por severidad, informe PDF/JSON con SHA-256 y limpieza segura
+
+## Pendiente de validar con dispositivo real
+
+- **Modo de Aislamiento**: Apple no documenta la clave de lockdown. `LOCKDOWN_MODE_PROBES` en `device_scanner.py` prueba las candidatas conocidas y, si ninguna responde, la interfaz muestra «No determinado».
+- La API de `pymobiledevice3` cambia entre versiones mayores; `_call()` acepta funciones síncronas y asíncronas, pero conviene fijar la versión probada en `requirements.txt`.

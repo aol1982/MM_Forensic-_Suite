@@ -1,0 +1,226 @@
+"""Motor forense local (sidecar de la interfaz de escritorio).
+
+Uso:
+    python main.py                     # puerto libre, token aleatorio o FE_TOKEN
+    python main.py --port 8765         # puerto fijo (desarrollo)
+    python main.py --parent-watch      # termina si la interfaz se cierra (lo usa Tauri)
+    python main.py --tunneld           # modo auxiliar elevado para iOS 17+
+
+Al arrancar imprime en stdout una única línea que la interfaz lee:
+    FORENSIC_ENGINE_READY {"port": 51234, "token": "...", "version": "0.1.0"}
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import socket
+import sys
+import threading
+from contextlib import asynccontextmanager
+
+import uvicorn
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.config import ALLOWED_ORIGINS, Settings
+from app.device_scanner import DeviceScanner, DeviceScannerError
+from app.elevation import TunnelManager, run_tunneld_blocking
+from app.host_env import collect_host_environment
+from app.models import ActionResult, DeviceInfo, HostEnvironment, TunnelStatus
+from app.security import build_token_dependency, verify_ws_token
+from app.ws_manager import ConnectionManager, WebSocketLogHandler
+
+READY_PREFIX = "FORENSIC_ENGINE_READY"
+log = logging.getLogger("engine")
+
+
+def create_app(settings: Settings) -> FastAPI:
+    manager = ConnectionManager()
+    scanner = DeviceScanner(poll_interval=settings.poll_interval)
+    tunnel = TunnelManager()
+    require_token = build_token_dependency(settings.token)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        loop = asyncio.get_running_loop()
+        ws_handler = WebSocketLogHandler(manager, loop)
+        ws_handler.setFormatter(logging.Formatter("%(message)s"))
+        logging.getLogger("engine").addHandler(ws_handler)
+
+        async def emit(event: str, payload: dict) -> None:
+            await manager.broadcast(event, payload)
+
+        watcher = asyncio.create_task(scanner.watch(emit), name="usb-watch")
+        log.info("Motor forense %s listo", __version__)
+        try:
+            yield
+        finally:
+            watcher.cancel()
+            await tunnel.stop()
+            logging.getLogger("engine").removeHandler(ws_handler)
+
+    app = FastAPI(title="iOS Info Extrac – Motor forense", version=__version__, lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=ALLOWED_ORIGINS,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+    app.state.settings = settings
+    app.state.scanner = scanner
+
+    # ------------------------------------------------------------- públicos
+    @app.get("/api/health")
+    async def health() -> dict:
+        return {"status": "ok", "version": __version__}
+
+    # ------------------------------------------------------------ protegidos
+    auth = [Depends(require_token)]
+
+    @app.get("/api/host", response_model=HostEnvironment, dependencies=auth)
+    async def host_environment() -> HostEnvironment:
+        return await asyncio.to_thread(collect_host_environment, settings)
+
+    @app.get("/api/devices", response_model=list[DeviceInfo], dependencies=auth)
+    async def list_devices() -> list[DeviceInfo]:
+        return await scanner.list_devices()
+
+    @app.get("/api/devices/{udid}", response_model=DeviceInfo, dependencies=auth)
+    async def get_device(udid: str, refresh: bool = False) -> DeviceInfo:
+        try:
+            return await scanner.get_device(udid, refresh=refresh)
+        except DeviceScannerError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.post("/api/devices/{udid}/pair", response_model=ActionResult, dependencies=auth)
+    async def pair_device(udid: str) -> ActionResult:
+        try:
+            info = await scanner.pair(udid)
+        except DeviceScannerError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        await manager.broadcast("device_updated", info.model_dump(mode="json"))
+        messages = {
+            "trusted": "Equipo emparejado correctamente",
+            "pending_trust": "Toca «Confiar» en la pantalla del equipo e introduce el código",
+            "locked": "Desbloquea el equipo con su código y vuelve a intentarlo",
+            "denied": "Se tocó «No confiar». Desconecta y vuelve a conectar el cable para reintentar",
+        }
+        return ActionResult(
+            ok=info.trust_state.value == "trusted",
+            message=messages.get(info.trust_state.value, info.error or "No se pudo emparejar"),
+            device=info,
+        )
+
+    @app.get("/api/tunnel", response_model=TunnelStatus, dependencies=auth)
+    async def tunnel_status() -> TunnelStatus:
+        return await tunnel.status()
+
+    @app.post("/api/tunnel/start", response_model=TunnelStatus, dependencies=auth)
+    async def tunnel_start() -> TunnelStatus:
+        await manager.broadcast("tunnel_starting", None)
+        try:
+            st = await tunnel.start()
+        except Exception as exc:
+            log.error("Fallo al iniciar el túnel: %s", exc)
+            st = TunnelStatus(running=False, detail=str(exc))
+        await manager.broadcast("tunnel_status", st.model_dump(mode="json"))
+        return st
+
+    @app.post("/api/shutdown", dependencies=auth)
+    async def shutdown() -> dict:
+        log.info("Cierre solicitado por la interfaz")
+        asyncio.get_running_loop().call_later(0.3, os._exit, 0)
+        return {"status": "bye"}
+
+    # -------------------------------------------------------------- WebSocket
+    @app.websocket("/ws")
+    async def events(websocket: WebSocket) -> None:
+        if not await verify_ws_token(websocket, settings.token):
+            return
+        await manager.connect(websocket)
+        try:
+            await websocket.send_json({
+                "type": "hello",
+                "ts": 0,
+                "payload": {
+                    "version": __version__,
+                    "devices": [d.model_dump(mode="json") for d in await scanner.list_devices()],
+                },
+            })
+            while True:
+                msg = await websocket.receive_text()
+                if msg == "ping":
+                    await websocket.send_json({"type": "pong", "ts": 0, "payload": None})
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await manager.disconnect(websocket)
+
+    return app
+
+
+def _watch_parent() -> None:
+    """Si la interfaz muere, stdin se cierra: el motor termina para no quedar huérfano."""
+
+    def reader() -> None:
+        try:
+            while sys.stdin.readline():
+                pass
+        except Exception:
+            pass
+        os._exit(0)
+
+    threading.Thread(target=reader, name="parent-watch", daemon=True).start()
+
+
+def _bind_socket(host: str, port: int) -> socket.socket:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if sys.platform != "win32":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((host, port))
+    sock.listen(128)
+    sock.set_inheritable(True)
+    return sock
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Motor forense iOS/iPadOS")
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--parent-watch", action="store_true")
+    parser.add_argument("--tunneld", action="store_true", help="modo auxiliar elevado (iOS 17+)")
+    args = parser.parse_args(argv)
+
+    if args.tunneld:
+        run_tunneld_blocking()
+        return
+
+    settings = Settings(port=args.port)
+    logging.basicConfig(
+        level=settings.log_level,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        stream=sys.stderr,  # stdout queda reservado para la línea READY
+    )
+    settings.ensure_dirs()
+
+    sock = _bind_socket(settings.host, settings.port)
+    port = sock.getsockname()[1]
+    print(f"{READY_PREFIX} " + json.dumps({"port": port, "token": settings.token, "version": __version__}), flush=True)
+
+    if args.parent_watch:
+        _watch_parent()
+
+    config = uvicorn.Config(create_app(settings), log_level="warning", access_log=False, ws="websockets")
+    server = uvicorn.Server(config)
+    asyncio.run(server.serve(sockets=[sock]))
+
+
+if __name__ == "__main__":
+    # Necesario para PyInstaller en Windows/macOS cuando hay subprocesos.
+    import multiprocessing
+
+    multiprocessing.freeze_support()
+    main()

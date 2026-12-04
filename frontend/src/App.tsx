@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { useEngine } from "./hooks/useEngine";
+import { Header } from "./components/Header";
+import { HostPanel } from "./components/HostPanel";
+import { DeviceCard } from "./components/DeviceCard";
+import { TrustWizard } from "./components/TrustWizard";
+import { LiveLog } from "./components/LiveLog";
+import { EmptyState } from "./components/EmptyState";
+
+export default function App() {
+  const engine = useEngine();
+  const [selected, setSelected] = useState<string | null>(null);
+
+  // Selecciona automáticamente el primer equipo conectado y limpia al desconectar.
+  useEffect(() => {
+    const ids = engine.devices.map((d) => d.udid);
+    if (selected && !ids.includes(selected)) setSelected(ids[0] ?? null);
+    else if (!selected && ids.length) setSelected(ids[0]);
+  }, [engine.devices, selected]);
+
+  const device = engine.devices.find((d) => d.udid === selected) ?? null;
+  const needsTunnel = engine.devices.some((d) => d.requires_tunnel);
+  const ready = engine.phase === "online";
+  const canScan = device?.trust_state === "trusted";
+
+  return (
+    <div className="flex h-full flex-col">
+      <Header phase={engine.phase} host={engine.host} />
+
+      {engine.engineError && (
+        <div className="mx-6 mt-4 flex items-center justify-between rounded-lg border border-critical/40 bg-critical/10 px-4 py-2.5 text-sm text-critical">
+          <span className="selectable">{engine.engineError}</span>
+          <button className="btn-ghost" onClick={engine.restart}>
+            Reiniciar motor
+          </button>
+        </div>
+      )}
+
+      <main className="grid min-h-0 flex-1 grid-cols-[340px_1fr] gap-5 p-6">
+        <aside className="min-h-0 overflow-y-auto">
+          <HostPanel
+            host={engine.host}
+            tunnel={engine.tunnel}
+            tunnelBusy={engine.tunnelBusy}
+            needsTunnel={needsTunnel}
+            onRefresh={engine.refreshHost}
+            onStartTunnel={engine.startTunnel}
+          />
+        </aside>
+
+        <div className="grid min-h-0 grid-rows-[1fr_220px] gap-5">
+          <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
+            <div className="flex items-center justify-between">
+              <h2 className="panel-title">
+                Dispositivos conectados <span className="text-slate-600">({engine.devices.length})</span>
+              </h2>
+              <div className="flex gap-2">
+                <button className="btn-ghost" disabled={!canScan} title="Disponible en el siguiente módulo">
+                  Escaneo rápido
+                </button>
+                <button className="btn-primary" disabled={!canScan} title="Disponible en el siguiente módulo">
+                  Extracción profunda
+                </button>
+              </div>
+            </div>
+
+            {engine.devices.length === 0 ? (
+              <EmptyState ready={ready} />
+            ) : (
+              <>
+                {engine.devices.map((d) => (
+                  <DeviceCard
+                    key={d.udid}
+                    device={d}
+                    hostDiskFree={engine.host?.disk_free ?? null}
+                    tunnelRunning={!!engine.tunnel?.running}
+                    selected={d.udid === selected}
+                    onSelect={() => setSelected(d.udid)}
+                  />
+                ))}
+                {device && device.trust_state !== "trusted" && (
+                  <TrustWizard device={device} onPair={() => engine.pair(device.udid)} />
+                )}
+              </>
+            )}
+          </div>
+
+          <LiveLog logs={engine.logs} onClear={engine.clearLogs} />
+        </div>
+      </main>
+    </div>
+  );
+}

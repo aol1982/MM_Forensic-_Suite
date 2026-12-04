@@ -1,0 +1,240 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EngineClient, onEngineEvent, resolveEngine, restartEngine } from "../lib/engine";
+import type {
+  ActionResult,
+  DeviceInfo,
+  EngineConnection,
+  EngineEvent,
+  HostEnvironment,
+  LogEntry,
+  LogLevel,
+  TunnelStatus,
+} from "../types";
+
+export type EnginePhase = "starting" | "connecting" | "online" | "offline";
+
+const MAX_LOG = 400;
+
+export function useEngine() {
+  const [phase, setPhase] = useState<EnginePhase>("starting");
+  const [conn, setConn] = useState<EngineConnection | null>(null);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const [host, setHost] = useState<HostEnvironment | null>(null);
+  const [devices, setDevices] = useState<Record<string, DeviceInfo>>({});
+  const [tunnel, setTunnel] = useState<TunnelStatus | null>(null);
+  const [tunnelBusy, setTunnelBusy] = useState(false);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+
+  const client = useRef<EngineClient | null>(null);
+  const logId = useRef(0);
+
+  const log = useCallback((level: LogLevel, message: string, source = "ui", ts = Date.now() / 1000) => {
+    setLogs((prev) => {
+      const next = [...prev, { id: ++logId.current, ts, level, source, message }];
+      return next.length > MAX_LOG ? next.slice(-MAX_LOG) : next;
+    });
+  }, []);
+
+  // 1) Resolver dónde está el motor (Rust lo informa al arrancar el sidecar).
+  useEffect(() => {
+    let disposed = false;
+    const cleanups: Array<() => void> = [];
+
+    const apply = (info: EngineConnection | null, error: string | null) => {
+      if (disposed) return;
+      if (info) {
+        setConn(info);
+        setEngineError(null);
+      } else if (error) {
+        setEngineError(error);
+        setPhase("offline");
+      }
+    };
+
+    resolveEngine()
+      .then((s) => apply(s.info, s.error))
+      .catch((e) => apply(null, String(e)));
+
+    onEngineEvent("engine://ready", (p) => apply(p as EngineConnection, null)).then((u) => cleanups.push(u));
+    onEngineEvent("engine://terminated", (code) => {
+      setConn(null);
+      setPhase("offline");
+      setEngineError(`El motor se detuvo (código ${String(code)})`);
+    }).then((u) => cleanups.push(u));
+    onEngineEvent("engine://error", (msg) => setEngineError(String(msg))).then((u) => cleanups.push(u));
+
+    return () => {
+      disposed = true;
+      cleanups.forEach((fn) => fn());
+    };
+  }, []);
+
+  const refreshHost = useCallback(async () => {
+    if (!client.current) return;
+    try {
+      setHost(await client.current.get<HostEnvironment>("/api/host"));
+    } catch (e) {
+      log("error", `No se pudo verificar el sistema anfitrión: ${String(e)}`);
+    }
+  }, [log]);
+
+  const refreshTunnel = useCallback(async () => {
+    if (!client.current) return;
+    try {
+      setTunnel(await client.current.get<TunnelStatus>("/api/tunnel"));
+    } catch {
+      /* el estado del túnel es informativo */
+    }
+  }, []);
+
+  // 2) Con la conexión resuelta: cargar estado inicial y abrir el WebSocket.
+  useEffect(() => {
+    if (!conn) return;
+    const c = new EngineClient(conn);
+    client.current = c;
+    setPhase("connecting");
+
+    let ws: WebSocket | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let ping: ReturnType<typeof setInterval> | undefined;
+    let closed = false;
+    let attempt = 0;
+
+    const upsert = (d: DeviceInfo) => setDevices((prev) => ({ ...prev, [d.udid]: d }));
+
+    const handle = (ev: EngineEvent) => {
+      switch (ev.type) {
+        case "hello": {
+          const p = ev.payload as { devices: DeviceInfo[]; version: string };
+          setDevices(Object.fromEntries(p.devices.map((d) => [d.udid, d])));
+          break;
+        }
+        case "device_attached": {
+          const d = ev.payload as DeviceInfo;
+          upsert(d);
+          log("success", `Conectado: ${d.marketing_name ?? d.product_type ?? d.udid}`, "usb", ev.ts);
+          break;
+        }
+        case "device_updated":
+          upsert(ev.payload as DeviceInfo);
+          break;
+        case "device_detached": {
+          const { udid } = ev.payload as { udid: string };
+          setDevices((prev) => {
+            const next = { ...prev };
+            delete next[udid];
+            return next;
+          });
+          log("warning", `Desconectado: ${udid}`, "usb", ev.ts);
+          break;
+        }
+        case "usbmux_error":
+          log("error", `usbmux: ${(ev.payload as { message: string }).message}`, "usb", ev.ts);
+          break;
+        case "tunnel_status":
+          setTunnel(ev.payload as TunnelStatus);
+          break;
+        case "log": {
+          const p = ev.payload as { level: LogLevel; logger: string; message: string };
+          log(p.level, p.message, p.logger.replace(/^engine\.?/, "") || "motor", ev.ts);
+          break;
+        }
+      }
+    };
+
+    const open = () => {
+      ws = c.openSocket();
+      ws.onopen = () => {
+        attempt = 0;
+        setPhase("online");
+        ping = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send("ping"), 20_000);
+      };
+      ws.onmessage = (m) => {
+        try {
+          handle(JSON.parse(m.data as string));
+        } catch {
+          /* mensaje no JSON */
+        }
+      };
+      ws.onclose = () => {
+        clearInterval(ping);
+        if (closed) return;
+        setPhase("connecting");
+        attempt += 1;
+        retry = setTimeout(open, Math.min(1000 * 2 ** attempt, 10_000));
+      };
+    };
+
+    c.get("/api/health")
+      .then(() => {
+        log("info", `Motor forense ${conn.version} en ${conn.base_url}`, "motor");
+        open();
+        refreshHost();
+        refreshTunnel();
+      })
+      .catch((e) => {
+        setPhase("offline");
+        setEngineError(`El motor no responde: ${String(e)}`);
+      });
+
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      clearInterval(ping);
+      ws?.close();
+      client.current = null;
+    };
+  }, [conn, log, refreshHost, refreshTunnel]);
+
+  const pair = useCallback(
+    async (udid: string): Promise<ActionResult | null> => {
+      if (!client.current) return null;
+      try {
+        const r = await client.current.post<ActionResult>(`/api/devices/${encodeURIComponent(udid)}/pair`);
+        if (r.device) setDevices((prev) => ({ ...prev, [udid]: r.device! }));
+        log(r.ok ? "success" : "warning", r.message, "lockdown");
+        return r;
+      } catch (e) {
+        log("error", `Emparejamiento fallido: ${String(e)}`, "lockdown");
+        return null;
+      }
+    },
+    [log],
+  );
+
+  const startTunnel = useCallback(async () => {
+    if (!client.current) return;
+    setTunnelBusy(true);
+    log("info", "Solicitando permisos de administrador para el túnel RemoteXPC…", "tunel");
+    try {
+      const st = await client.current.post<TunnelStatus>("/api/tunnel/start");
+      setTunnel(st);
+      log(st.running ? "success" : "error", st.detail, "tunel");
+    } catch (e) {
+      log("error", String(e), "tunel");
+    } finally {
+      setTunnelBusy(false);
+    }
+  }, [log]);
+
+  const restart = useCallback(async () => {
+    setPhase("starting");
+    setEngineError(null);
+    await restartEngine();
+  }, []);
+
+  return {
+    phase,
+    engineError,
+    host,
+    devices: Object.values(devices),
+    tunnel,
+    tunnelBusy,
+    logs,
+    refreshHost,
+    pair,
+    startTunnel,
+    restart,
+    clearLogs: () => setLogs([]),
+  };
+}
