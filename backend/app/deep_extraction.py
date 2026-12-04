@@ -48,7 +48,8 @@ STEPS = [
 # Peso de cada paso en la barra de progreso global (suma 100).
 WEIGHTS = {"prepare": 3, "backup": 50, "restore": 2, "decrypt": 10, "mvt": 25, "sysdiagnose": 10}
 SYSDIAGNOSE_TIMEOUT = 15 * 60
-MVT_MODULE_RE = re.compile(r"Running module (\w+)|Loaded (\d+) results? from \"?(\w+)", re.I)
+MVT_MODULE_RE = re.compile(r"Running module", re.I)
+MVT_ALERTS_RE = re.compile(r"MVT produced (\d+) (CRITICAL|HIGH|MEDIUM|LOW) alerts?", re.I)
 
 
 class DeepExtractionError(Exception):
@@ -143,6 +144,7 @@ class DeepExtraction:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._last_emit = 0.0
         self._max_pct = 0
+        self._mvt_alerts: dict[str, int] = {}
         self.size_settle_seconds = 5.0
 
     # ---------------------------------------------------------- utilidades
@@ -251,6 +253,7 @@ class DeepExtraction:
                         await svc.change_backup_password(backup_dir, old=temp_password, new="")
                         password_active_on_device = False
                         st.status, st.detail = "done", "Cifrado temporal retirado"
+                        log.info("Cifrado temporal retirado del equipo")
                     except Exception as exc:
                         st.status, st.detail = "error", str(exc)
                 else:
@@ -261,7 +264,7 @@ class DeepExtraction:
 
                 # 4. Descifrar --------------------------------------------------
                 st = await self._begin("decrypt", "Descifrando la copia de seguridad…")
-                env = {**os.environ, "MVT_IOS_BACKUP_PASSWORD": password}
+                env = {**os.environ, "COLUMNS": "240", "MVT_IOS_BACKUP_PASSWORD": password}
                 code = await self.run_command(
                     mvt_command("decrypt-backup", "-d", str(decrypted_dir), str(backup_path)),
                     env, lambda line: self._mvt_line("decrypt", line),
@@ -282,6 +285,21 @@ class DeepExtraction:
                     env_check, lambda line: self._mvt_line("mvt", line),
                 )
                 found, modules = parse_mvt_results(results_dir)
+                serious = {k: v for k, v in self._mvt_alerts.items() if k in ("CRITICAL", "HIGH") and v}
+                if serious and not any(f.severity == "critical" for f in found):
+                    found = [f for f in found if f.severity != "clean"]
+                    found.append(Finding(
+                        severity="critical", category="mvt",
+                        title="mvt-ios generó alertas de severidad alta o crítica",
+                        detail="Revisa los ficheros de la carpeta de resultados de mvt para ver el detalle.",
+                        evidence={"alerts": self._mvt_alerts, "results_dir": str(results_dir)},
+                    ))
+                elif self._mvt_alerts:
+                    found.append(Finding(
+                        severity="info", category="mvt", title="Resumen de alertas de mvt-ios",
+                        detail=", ".join(f"{v} {k}" for k, v in sorted(self._mvt_alerts.items())),
+                        evidence={"alerts": self._mvt_alerts},
+                    ))
                 r.findings += found
                 r.mvt_modules = modules
                 st.status = "done" if code == 0 else "error"
@@ -335,7 +353,10 @@ class DeepExtraction:
                 log.warning("mvt: %s", line[-300:])
             return
 
-        if re.search(r"WARNING|ERROR|CRITICAL|Traceback|detected|Running module|Loaded", line, re.I):
+        m = MVT_ALERTS_RE.search(line)
+        if m:
+            self._mvt_alerts[m.group(2).upper()] = int(m.group(1))
+        if re.search(r"WARNING|ERROR|CRITICAL|Traceback|detected|Running module|Loaded|MVT produced", line, re.I):
             level = logging.WARNING if re.search(r"WARNING|ERROR|CRITICAL|Traceback", line) else logging.INFO
             log.log(level, "mvt: %s", line[-300:])
         if step_id == "mvt" and MVT_MODULE_RE.search(line):

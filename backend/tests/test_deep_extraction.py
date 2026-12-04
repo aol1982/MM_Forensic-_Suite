@@ -78,6 +78,7 @@ def fake_mvt(detected: bool):
                 (out / "sms_detected.json").write_text(json.dumps([{"url": "https://evil.example", "matched_indicator": "evil.example"}]))
             on_line("Running module SafariHistory")
             on_line("Running module SMS")
+            on_line("MVT produced 0 CRITICAL alerts.")
         return 0
 
     runner.calls = calls
@@ -146,3 +147,30 @@ def test_disk_requirements():
     dev = DeviceInfo(udid="u", disk_total=64_000_000_000, disk_free=31_000_000_000)
     assert disk_requirements(120_000_000_000, dev) is None
     assert "insuficiente" in disk_requirements(20_000_000_000, dev)
+
+
+def test_mvt_alert_summary_without_detected_files(tmp_path):
+    runner_calls = []
+
+    async def runner(cmd, env, on_line):
+        from pathlib import Path
+
+        runner_calls.append(cmd)
+        if "decrypt-backup" in cmd:
+            Path(cmd[cmd.index("-d") + 1]).mkdir(parents=True, exist_ok=True)
+        else:
+            out = Path(cmd[cmd.index("--output") + 1])
+            (out / "sms.json").write_text("[]")
+            on_line("MVT produced 2 HIGH alerts.")
+        return 0
+
+    job = DeepExtraction("UDID", tmp_path, lambda u: FakeBackupServices(u), iocs=FakeIocs(), command_runner=runner)
+    job.size_settle_seconds = 0
+    job.skip_sysdiagnose.set()
+
+    async def progress(*a):
+        pass
+
+    report = asyncio.run(job.run(progress))
+    assert report.verdict == "critical"
+    assert any("alta o crítica" in f.title for f in report.findings)
