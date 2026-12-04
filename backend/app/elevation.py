@@ -50,8 +50,16 @@ def run_tunneld_blocking() -> None:
 
 
 class TunnelManager:
-    def __init__(self) -> None:
+    def __init__(self, log_dir: Path | None = None) -> None:
         self._proc: subprocess.Popen | None = None
+        self.log_file = (log_dir or Path.home()) / "tunneld.log"
+
+    def _log_tail(self, lines: int = 6) -> str:
+        try:
+            text = self.log_file.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        except OSError:
+            return ""
+        return " | ".join(text[-lines:])
 
     async def status(self) -> TunnelStatus:
         return await asyncio.to_thread(self._status_sync)
@@ -85,15 +93,29 @@ class TunnelManager:
                 return st
             if self._proc is not None and self._proc.poll() not in (None, 0):
                 break
+        tail = self._log_tail()
+        if tail:
+            log.error("tunneld no arrancó. Últimas líneas de %s: %s", self.log_file, tail)
+            return TunnelStatus(running=False, detail=f"tunneld no arrancó: {tail}")
         return TunnelStatus(running=False, detail="No se pudo iniciar tunneld (¿se canceló la autorización?)")
 
     def _spawn_elevated(self, cmd: list[str]) -> None:
+        self.log_file.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.log_file.unlink()
+        except OSError:
+            pass
+        log.info("Salida de tunneld en %s", self.log_file)
+
         if is_admin():
-            self._proc = subprocess.Popen(cmd, **_detached_kwargs())
+            self._proc = subprocess.Popen(cmd, **_detached_kwargs(self.log_file))
             return
 
         if sys.platform == "darwin":
-            shell_cmd = " ".join(shlex.quote(c) for c in cmd) + " >/dev/null 2>&1 &"
+            shell_cmd = (
+                " ".join(shlex.quote(c) for c in cmd)
+                + f" >{shlex.quote(str(self.log_file))} 2>&1 &"
+            )
             script = f"do shell script {json.dumps(shell_cmd)} with administrator privileges"
             self._proc = subprocess.Popen(["osascript", "-e", script])
         elif sys.platform == "win32":
@@ -104,13 +126,13 @@ class TunnelManager:
                 f"-Verb RunAs -WindowStyle Hidden"
             )
             self._proc = subprocess.Popen(
-                ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], **_detached_kwargs()
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], **_detached_kwargs(self.log_file)
             )
         else:
             pkexec = shutil.which("pkexec")
             if not pkexec:
                 raise RuntimeError("pkexec no disponible: ejecuta tunneld manualmente con sudo")
-            self._proc = subprocess.Popen([pkexec, *cmd], **_detached_kwargs())
+            self._proc = subprocess.Popen([pkexec, *cmd], **_detached_kwargs(self.log_file))
 
     async def stop(self) -> None:
         """Termina el proceso lanzador. tunneld elevado sigue vivo hasta cerrar sesión o detenerlo."""
@@ -122,7 +144,9 @@ def _ps_quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def _detached_kwargs() -> dict:
+def _detached_kwargs(log_file: Path) -> dict:
+    out = open(log_file, "ab")  # noqa: SIM115 - el proceso hijo hereda el descriptor
     if sys.platform == "win32":
-        return {"creationflags": 0x00000008 | 0x08000000}  # DETACHED_PROCESS | CREATE_NO_WINDOW
-    return {"start_new_session": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        # DETACHED_PROCESS | CREATE_NO_WINDOW
+        return {"creationflags": 0x00000008 | 0x08000000, "stdout": out, "stderr": subprocess.STDOUT}
+    return {"start_new_session": True, "stdout": out, "stderr": subprocess.STDOUT}

@@ -44,7 +44,7 @@ log = logging.getLogger("engine")
 def create_app(settings: Settings) -> FastAPI:
     manager = ConnectionManager()
     scanner = DeviceScanner(poll_interval=settings.poll_interval)
-    tunnel = TunnelManager()
+    tunnel = TunnelManager(log_dir=settings.work_dir)
     require_token = build_token_dependency(settings.token)
 
     @asynccontextmanager
