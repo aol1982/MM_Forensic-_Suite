@@ -28,10 +28,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg", "appimage", "deb", "msi", "nsis"],
+    "targets": "all",
     "category": "DeveloperTool",
     "shortDescription": "Auditoría forense local de iPhone y iPad",
-    "externalBin": ["binaries/forensic-engine"],
+    "externalBin": [
+      "binaries/forensic-engine"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -40,7 +42,16 @@
       "icons/icon.ico"
     ],
     "linux": {
-      "deb": { "depends": ["usbmuxd", "libimobiledevice-utils", "policykit-1"] }
+      "deb": {
+        "depends": [
+          "usbmuxd",
+          "libimobiledevice-utils",
+          "pkexec | policykit-1"
+        ]
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
     }
   }
 }

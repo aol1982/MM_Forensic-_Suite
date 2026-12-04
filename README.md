@@ -87,14 +87,9 @@ cd frontend && cp .env.example .env
 FE_EXTERNAL_ENGINE=1 npm run tauri dev      # o solo `npm run dev` para verla en el navegador
 ```
 
-## Compilar instaladores
+## Instaladores
 
-```bash
-cd backend && python scripts/build_sidecar.py
-cd ../frontend && npm run tauri build
-```
-
-Cada plataforma genera sus propios instaladores (`.dmg`/`.app`, `.AppImage`/`.deb`, `.msi`/`.exe`); se compila en cada SO o en CI con una matriz de runners.
+Los instaladores para macOS (Intel y Apple Silicon), Windows y Linux se generan en GitHub Actions (`.github/workflows/instaladores.yml`) al subir una etiqueta `vX.Y.Z`, o a mano desde la pestaña Actions. Instrucciones de instalación, de compilación local y de publicación de versiones: [docs/INSTALACION.md](docs/INSTALACION.md).
 
 ## API del motor
 
