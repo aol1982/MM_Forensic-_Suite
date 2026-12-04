@@ -20,7 +20,7 @@ from . import __version__
 from .config import TUNNELD_HOST, TUNNELD_PORT, Settings
 from .models import HostCheck, HostEnvironment
 
-MIN_FREE_BYTES = 64 * 1024**3  # un backup completo puede superar fácilmente 64 GB
+MIN_FREE_BYTES = 64 * 1000**3  # un backup completo puede superar fácilmente 64 GB
 
 
 def is_admin() -> bool:
@@ -54,9 +54,9 @@ def _port_open(host: str, port: int, timeout: float = 0.5) -> bool:
 def _human(n: int) -> str:
     size = float(n)
     for unit in ("B", "KB", "MB", "GB", "TB"):
-        if size < 1024 or unit == "TB":
+        if size < 1000 or unit == "TB":
             return f"{size:.1f} {unit}"
-        size /= 1024
+        size /= 1000  # base decimal, como Finder y la interfaz
     return f"{n} B"
 
 

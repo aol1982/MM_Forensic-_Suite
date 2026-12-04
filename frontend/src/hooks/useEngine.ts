@@ -55,23 +55,22 @@ export function useEngine() {
       .then((s) => apply(s.info, s.error))
       .catch((e) => apply(null, String(e)));
 
-    onEngineEvent("engine://ready", (p) => apply(p as EngineConnection, null)).then((u) => cleanups.push(u));
+    // Si el efecto ya se desmontó cuando llega el listener (StrictMode), se libera al instante.
+    const keep = (unlisten: () => void) => (disposed ? unlisten() : cleanups.push(unlisten));
+
+    onEngineEvent("engine://ready", (p) => apply(p as EngineConnection, null)).then(keep);
     onEngineEvent("engine://terminated", (code) => {
       setConn(null);
       setPhase("offline");
       setEngineError(`El motor se detuvo (código ${String(code)})`);
-    }).then((u) => cleanups.push(u));
-    onEngineEvent("engine://error", (msg) => setEngineError(String(msg))).then((u) => cleanups.push(u));
+    }).then(keep);
+    onEngineEvent("engine://error", (msg) => setEngineError(String(msg))).then(keep);
+    // Los mensajes INFO del motor ya llegan por WebSocket; de stderr solo se muestran avisos y errores.
     onEngineEvent("engine://stderr", (line) => {
       const text = String(line).trim();
-      if (!text) return;
-      const level: LogLevel = /Traceback|Error|ERROR|CRITICAL/.test(text)
-        ? "error"
-        : /WARNING/.test(text)
-          ? "warning"
-          : "debug";
-      log(level, text, "motor");
-    }).then((u) => cleanups.push(u));
+      if (/Traceback|Error|ERROR|CRITICAL/.test(text)) log("error", text, "motor");
+      else if (/WARNING/.test(text)) log("warning", text, "motor");
+    }).then(keep);
 
     return () => {
       disposed = true;

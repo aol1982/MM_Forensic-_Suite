@@ -30,7 +30,7 @@ export function HostPanel({ host, tunnel, tunnelBusy, needsTunnel, onRefresh, on
         </div>
       ) : (
         <ul className="divide-y divide-ink-700/50">
-          {host.checks.map((c) => (
+          {host.checks.filter((c) => c.id !== "tunneld").map((c) => (
             <li key={c.id} className="px-4 py-2.5">
               <div className="flex items-center gap-3">
                 <StatusDot status={c.status} />
