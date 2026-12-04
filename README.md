@@ -58,8 +58,9 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 pytest
 
-# 2. Sidecar (binario que Tauri lanza)
-python scripts/build_sidecar.py
+# 2. Sidecar de desarrollo (macOS/Linux): envoltorio que ejecuta main.py
+python scripts/dev_sidecar.py
+#    Para instaladores o en Windows: python scripts/build_sidecar.py
 
 # 3. Interfaz
 cd ../frontend
@@ -81,7 +82,7 @@ pip install --only-binary=cryptography -r requirements-dev.txt
 # Terminal 1
 cd backend && FE_TOKEN=dev-token python main.py --port 8765
 
-# Terminal 2
+# Terminal 2 (el archivo del sidecar debe existir: ejecuta antes scripts/dev_sidecar.py)
 cd frontend && cp .env.example .env
 FE_EXTERNAL_ENGINE=1 npm run tauri dev      # o solo `npm run dev` para verla en el navegador
 ```
