@@ -5,6 +5,7 @@ Uso:
     python main.py --port 8765         # puerto fijo (desarrollo)
     python main.py --parent-watch      # termina si la interfaz se cierra (lo usa Tauri)
     python main.py --tunneld           # modo auxiliar elevado para iOS 17+
+    python main.py --mvt-ios ARGS...   # ejecuta mvt-ios (lo usa la extracción profunda)
 
 Al arrancar imprime en stdout una única línea que la interfaz lee:
     FORENSIC_ENGINE_READY {"port": 51234, "token": "...", "version": "0.1.0"}
@@ -29,10 +30,20 @@ from starlette.applications import Starlette
 from app import __version__
 from app.config import ALLOWED_ORIGINS, Settings
 from app.device_scanner import DeviceScanner, DeviceScannerError
+from app.deep_extraction import DeepExtraction, disk_requirements
 from app.device_services import DeviceServices
 from app.elevation import TunnelManager, run_tunneld_blocking
 from app.host_env import collect_host_environment
-from app.models import ActionResult, DeviceInfo, HostEnvironment, ScanReport, TrustState, TunnelStatus
+from app.models import (
+    ActionResult,
+    BackupEncryptionStatus,
+    DeepExtractionRequest,
+    DeviceInfo,
+    HostEnvironment,
+    ScanReport,
+    TrustState,
+    TunnelStatus,
+)
 from app.quick_scan import QuickScan
 from app.security import build_token_dependency, verify_ws_token
 from app.ws_manager import ConnectionManager, WebSocketLogHandler
@@ -122,17 +133,22 @@ def create_app(settings: Settings) -> FastAPI:
     scans: dict[str, ScanReport] = {}
     running: dict[str, asyncio.Task] = {}  # udid -> tarea en curso
 
-    @app.post("/api/devices/{udid}/quick-scan", response_model=ScanReport, dependencies=auth)
-    async def start_quick_scan(udid: str) -> ScanReport:
+    deep_jobs: dict[str, DeepExtraction] = {}
+
+    async def _trusted_device(udid: str) -> DeviceInfo:
         if udid in running and not running[udid].done():
-            raise HTTPException(409, "Ya hay un escaneo en curso para este equipo")
+            raise HTTPException(409, "Ya hay un análisis en curso para este equipo")
         try:
             device = await scanner.get_device(udid)
         except DeviceScannerError as exc:
             raise HTTPException(404, str(exc)) from exc
         if device.trust_state != TrustState.TRUSTED:
-            raise HTTPException(409, "El equipo debe estar emparejado antes de escanear")
+            raise HTTPException(409, "El equipo debe estar emparejado antes de analizarlo")
+        return device
 
+    @app.post("/api/devices/{udid}/quick-scan", response_model=ScanReport, dependencies=auth)
+    async def start_quick_scan(udid: str) -> ScanReport:
+        device = await _trusted_device(udid)
         scan = QuickScan(udid, settings.work_dir, DeviceServices, device=device)
         scans[scan.report.scan_id] = scan.report
 
@@ -157,6 +173,57 @@ def create_app(settings: Settings) -> FastAPI:
 
         running[udid] = asyncio.create_task(runner(), name=f"quick-scan-{udid}")
         return scan.report
+
+    @app.get("/api/devices/{udid}/backup-encryption", response_model=BackupEncryptionStatus, dependencies=auth)
+    async def backup_encryption(udid: str) -> BackupEncryptionStatus:
+        device = await _trusted_device(udid)
+        async with DeviceServices(udid) as svc:
+            will_encrypt = await svc.backup_will_encrypt()
+        host = await asyncio.to_thread(collect_host_environment, settings)
+        used = (device.disk_total - device.disk_free) if device.disk_total and device.disk_free else None
+        return BackupEncryptionStatus(udid=udid, will_encrypt=will_encrypt,
+                                      host_disk_free=host.disk_free, device_used=used)
+
+    @app.post("/api/devices/{udid}/deep-extraction", response_model=ScanReport, dependencies=auth)
+    async def start_deep_extraction(udid: str, body: DeepExtractionRequest) -> ScanReport:
+        device = await _trusted_device(udid)
+        host = await asyncio.to_thread(collect_host_environment, settings)
+        problem = disk_requirements(host.disk_free, device)
+        if problem:
+            raise HTTPException(507, problem)
+
+        job = DeepExtraction(udid, settings.work_dir, DeviceServices, password=body.password, device=device)
+        scans[job.report.scan_id] = job.report
+        deep_jobs[job.report.scan_id] = job
+
+        async def progress(report: ScanReport, percent: int, message: str) -> None:
+            await manager.broadcast("scan_progress", {
+                "scan_id": report.scan_id,
+                "udid": report.udid,
+                "kind": report.kind,
+                "percent": percent,
+                "message": message,
+                "steps": [st.model_dump() for st in report.steps],
+            })
+
+        async def runner() -> None:
+            log.info("Extracción profunda iniciada (%s)", job.report.scan_id)
+            report = await job.run(progress)
+            s = report.summary
+            log.info("Extracción profunda terminada: %d críticos, %d advertencias", s["critical"], s["warning"])
+            await manager.broadcast("scan_finished", report.model_dump(mode="json"))
+            deep_jobs.pop(report.scan_id, None)
+
+        running[udid] = asyncio.create_task(runner(), name=f"deep-{udid}")
+        return job.report
+
+    @app.post("/api/scans/{scan_id}/skip-sysdiagnose", dependencies=auth)
+    async def skip_sysdiagnose(scan_id: str) -> dict:
+        job = deep_jobs.get(scan_id)
+        if job is None:
+            raise HTTPException(404, "Extracción no encontrada o ya terminada")
+        job.skip_sysdiagnose.set()
+        return {"ok": True}
 
     @app.get("/api/scans/{scan_id}", response_model=ScanReport, dependencies=auth)
     async def get_scan(scan_id: str) -> ScanReport:
@@ -250,7 +317,23 @@ def _bind_socket(host: str, port: int) -> socket.socket:
     return sock
 
 
+def run_mvt_ios(args: list[str]) -> None:
+    """Ejecuta la CLI de mvt-ios dentro del motor (sirve también en el binario empaquetado)."""
+    try:
+        from mvt.ios.cli import cli
+    except ImportError:
+        from mvt.ios import cli
+
+    sys.argv = ["mvt-ios", *args]
+    cli()
+
+
 def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--mvt-ios"]:
+        run_mvt_ios(argv[1:])
+        return
+
     parser = argparse.ArgumentParser(description="Motor forense iOS/iPadOS")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--parent-watch", action="store_true")

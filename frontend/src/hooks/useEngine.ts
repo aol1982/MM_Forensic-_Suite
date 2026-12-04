@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EngineClient, onEngineEvent, resolveEngine, restartEngine } from "../lib/engine";
 import type {
   ActionResult,
+  BackupEncryptionStatus,
   DeviceInfo,
   EngineConnection,
   EngineEvent,
@@ -264,6 +265,52 @@ export function useEngine() {
     [log],
   );
 
+  const getBackupEncryption = useCallback(async (udid: string) => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.get<BackupEncryptionStatus>(`/api/devices/${encodeURIComponent(udid)}/backup-encryption`);
+  }, []);
+
+  /** Devuelve null si arrancó, o el mensaje de error para mostrarlo en el diálogo. */
+  const startDeepExtraction = useCallback(
+    async (udid: string, password?: string): Promise<string | null> => {
+      if (!client.current) return "Motor no disponible";
+      try {
+        const r = await client.current.post<ScanReport>(
+          `/api/devices/${encodeURIComponent(udid)}/deep-extraction`,
+          { password: password || null },
+        );
+        setScanReports((prev) => {
+          const next = { ...prev };
+          delete next[udid];
+          return next;
+        });
+        setScanProgress((prev) => ({
+          ...prev,
+          [udid]: { scan_id: r.scan_id, udid, kind: "deep", percent: 0, message: "Iniciando extracción…", steps: r.steps },
+        }));
+        log("info", "Extracción profunda iniciada", "extraccion");
+        return null;
+      } catch (e) {
+        const msg = String(e).replace(/^Error:\s*/, "");
+        log("error", `No se pudo iniciar la extracción: ${msg}`, "extraccion");
+        return msg;
+      }
+    },
+    [log],
+  );
+
+  const skipSysdiagnose = useCallback(
+    async (scanId: string) => {
+      try {
+        await client.current?.post(`/api/scans/${scanId}/skip-sysdiagnose`);
+        log("warning", "Sysdiagnose omitido", "extraccion");
+      } catch (e) {
+        log("error", String(e), "extraccion");
+      }
+    },
+    [log],
+  );
+
   const startTunnel = useCallback(async () => {
     if (!client.current) return;
     setTunnelBusy(true);
@@ -296,6 +343,9 @@ export function useEngine() {
     scanProgress,
     scanReports,
     startQuickScan,
+    getBackupEncryption,
+    startDeepExtraction,
+    skipSysdiagnose,
     refreshHost,
     pair,
     startTunnel,

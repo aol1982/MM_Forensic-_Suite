@@ -8,10 +8,12 @@ import { LiveLog } from "./components/LiveLog";
 import { EmptyState } from "./components/EmptyState";
 import { ScanProgressPanel } from "./components/ScanProgressPanel";
 import { ScanResults } from "./components/ScanResults";
+import { DeepExtractionDialog } from "./components/DeepExtractionDialog";
 
 export default function App() {
   const engine = useEngine();
   const [selected, setSelected] = useState<string | null>(null);
+  const [deepDialog, setDeepDialog] = useState(false);
 
   // Selecciona automáticamente el primer equipo conectado y limpia al desconectar.
   useEffect(() => {
@@ -40,6 +42,15 @@ export default function App() {
         </div>
       )}
 
+      {deepDialog && device && (
+        <DeepExtractionDialog
+          device={device}
+          load={engine.getBackupEncryption}
+          start={engine.startDeepExtraction}
+          onClose={() => setDeepDialog(false)}
+        />
+      )}
+
       <main className="grid min-h-0 flex-1 grid-cols-[340px_1fr] gap-5 p-6">
         <aside className="min-h-0 overflow-y-auto">
           <HostPanel
@@ -66,7 +77,7 @@ export default function App() {
                 >
                   {scanning ? `Escaneando… ${scanning.percent}%` : "Escaneo rápido"}
                 </button>
-                <button className="btn-primary" disabled title="Disponible en el siguiente módulo">
+                <button className="btn-primary" disabled={!canScan} onClick={() => setDeepDialog(true)}>
                   Extracción profunda
                 </button>
               </div>
@@ -89,9 +100,14 @@ export default function App() {
                 {device && device.trust_state !== "trusted" && (
                   <TrustWizard device={device} onPair={() => engine.pair(device.udid)} />
                 )}
-                {scanning && <ScanProgressPanel progress={scanning} />}
+                {scanning && <ScanProgressPanel progress={scanning} onSkipSysdiagnose={engine.skipSysdiagnose} />}
                 {!scanning && report && (
-                  <ScanResults report={report} onRescan={() => engine.startQuickScan(report.udid)} />
+                  <ScanResults
+                    report={report}
+                    onRescan={() =>
+                      report.kind === "deep" ? setDeepDialog(true) : engine.startQuickScan(report.udid)
+                    }
+                  />
                 )}
               </>
             )}

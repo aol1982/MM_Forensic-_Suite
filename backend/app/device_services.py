@@ -9,9 +9,10 @@ from __future__ import annotations
 import logging
 import posixpath
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
-from .device_scanner import _call, create_using_usbmux
+from .device_scanner import _call, _get_value, create_using_usbmux
 
 log = logging.getLogger("engine.services")
 
@@ -78,26 +79,30 @@ class DeviceServices:
         return dict(await _call(svc.get_cloud_configuration) or {})
 
     # ------------------------------------------------- registros de fallos
+    async def flush_crash_reports(self) -> None:
+        """Mueve los informes y sysdiagnose pendientes a la carpeta compartida (no borra nada)."""
+        try:
+            from pymobiledevice3.services.crash_reports import CrashReportsManager
+
+            manager = CrashReportsManager(self.lockdown)
+            flush = getattr(manager, "flush", None)
+            if flush:
+                await _call(flush)
+        except Exception as exc:
+            log.debug("flush de informes de fallos no disponible: %s", exc)
+
     async def _crash_afc(self) -> Any:
         if self._afc is None:
-            # Mueve los informes pendientes a la carpeta compartida (no borra nada).
-            try:
-                from pymobiledevice3.services.crash_reports import CrashReportsManager
-
-                manager = CrashReportsManager(self.lockdown)
-                flush = getattr(manager, "flush", None)
-                if flush:
-                    await _call(flush)
-            except Exception as exc:
-                log.debug("flush de informes de fallos no disponible: %s", exc)
-
+            await self.flush_crash_reports()
             from pymobiledevice3.services.afc import AfcService
 
             self._afc = AfcService(self.lockdown, service_name=CRASH_SERVICE)
         return self._afc
 
-    async def crash_entries(self, max_entries: int = 3000, max_depth: int = 4) -> list[dict]:
+    async def crash_entries(self, max_entries: int = 3000, max_depth: int = 4, flush: bool = False) -> list[dict]:
         afc = await self._crash_afc()
+        if flush:
+            await self.flush_crash_reports()
         out: list[dict] = []
         stack: list[tuple[str, int]] = [("/", 0)]
         while stack and len(out) < max_entries:
@@ -126,6 +131,45 @@ class DeviceServices:
                     "modified": mtime.isoformat() if isinstance(mtime, datetime) else (str(mtime) if mtime else None),
                 })
         return out
+
+    async def pull_crash_file(self, path: str, dest_dir: Path) -> Path:
+        """Copia un fichero grande (p. ej. un sysdiagnose) sin cargarlo entero en memoria."""
+        afc = await self._crash_afc()
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / posixpath.basename(path)
+        pull = getattr(afc, "pull", None)
+        if pull is not None:
+            try:
+                await _call(pull, path, str(dest_dir))
+                if dest.exists():
+                    return dest
+            except Exception as exc:
+                log.debug("afc.pull falló, se usa lectura directa: %s", exc)
+        dest.write_bytes(await _call(afc.get_file_contents, path))
+        return dest
+
+    # ------------------------------------------------------ copia de seguridad
+    async def backup_will_encrypt(self) -> bool | None:
+        value = await _get_value(self.lockdown, "com.apple.mobile.backup", "WillEncrypt")
+        return bool(value) if value is not None else None
+
+    def _backup_service(self) -> Any:
+        from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service
+
+        return Mobilebackup2Service(self.lockdown)
+
+    async def change_backup_password(self, backup_dir: Path, old: str = "", new: str = "") -> None:
+        """Activa (old="" new=x), cambia o desactiva (old=x new="") el cifrado de respaldos."""
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        svc = self._backup_service()
+        await _call(svc.change_password, backup_directory=str(backup_dir), old=old, new=new)
+
+    async def create_backup(self, backup_dir: Path, progress: Any) -> Path:
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        svc = self._backup_service()
+        await _call(svc.backup, full=True, backup_directory=str(backup_dir), progress_callback=progress)
+        target = backup_dir / self.udid
+        return target if target.exists() else backup_dir
 
     async def read_crash_file(self, path: str) -> bytes:
         afc = await self._crash_afc()

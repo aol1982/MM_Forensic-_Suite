@@ -1,0 +1,148 @@
+"""Extracción profunda con servicios y mvt simulados (no requiere dispositivo ni red)."""
+import asyncio
+import io
+import json
+import tarfile
+
+from app.deep_extraction import DeepExtraction, disk_requirements, parse_mvt_results
+from app.models import DeviceInfo
+from test_quick_scan import SHUTDOWN_LOG, FakeIocs
+
+
+class FakeBackupServices:
+    instances = []
+
+    def __init__(self, udid, will_encrypt=False):
+        self.udid = udid
+        self.will_encrypt = will_encrypt
+        self.passwords = []
+        self.crash_calls = 0
+        FakeBackupServices.instances.append(self)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        pass
+
+    async def backup_will_encrypt(self):
+        return self.will_encrypt
+
+    async def change_backup_password(self, backup_dir, old="", new=""):
+        self.passwords.append((old, new))
+
+    async def create_backup(self, backup_dir, progress):
+        for p in (10, 55, 100):
+            progress(p)
+        target = backup_dir / self.udid
+        target.mkdir(parents=True, exist_ok=True)
+        return target
+
+    async def crash_entries(self, flush=False):
+        self.crash_calls += 1
+        if self.crash_calls == 1:
+            return []  # línea base: sin sysdiagnose
+        return [{"path": "/DiagnosticLogs/sysdiagnose/sysdiagnose_new.tar.gz", "size": 10, "modified": "2026-12-04"}]
+
+    async def pull_crash_file(self, path, dest_dir):
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / "sysdiagnose_new.tar.gz"
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            data = SHUTDOWN_LOG.encode()
+            info = tarfile.TarInfo("sysdiagnose/system_logs.logarchive/Extra/shutdown.log")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+        dest.write_bytes(buf.getvalue())
+        return dest
+
+
+def fake_mvt(detected: bool):
+    calls = []
+
+    async def runner(cmd, env, on_line):
+        calls.append((cmd, env))
+        if "decrypt-backup" in cmd:
+            cmd_path = cmd[cmd.index("-d") + 1]
+            from pathlib import Path
+
+            Path(cmd_path).mkdir(parents=True, exist_ok=True)
+            on_line("Decrypting backup")
+        else:
+            from pathlib import Path
+
+            out = Path(cmd[cmd.index("--output") + 1])
+            (out / "safari_history.json").write_text("[]")
+            (out / "sms.json").write_text("[]")
+            if detected:
+                (out / "sms_detected.json").write_text(json.dumps([{"url": "https://evil.example", "matched_indicator": "evil.example"}]))
+            on_line("Running module SafariHistory")
+            on_line("Running module SMS")
+        return 0
+
+    runner.calls = calls
+    return runner
+
+
+def _run(tmp_path, will_encrypt=False, password=None, detected=False):
+    FakeBackupServices.instances.clear()
+    runner = fake_mvt(detected)
+
+    def factory(udid):
+        return FakeBackupServices(udid, will_encrypt=will_encrypt)
+
+    job = DeepExtraction("UDID", tmp_path, factory, password=password, iocs=FakeIocs(), command_runner=runner)
+    job.size_settle_seconds = 0
+    events = []
+
+    async def progress(report, pct, msg):
+        events.append(pct)
+
+    report = asyncio.run(job.run(progress))
+    return report, runner, events
+
+
+def test_deep_with_temporary_password(tmp_path):
+    report, runner, events = _run(tmp_path)
+    assert report.status == "finished", report.error
+    svc = FakeBackupServices.instances[0]
+    # contraseña temporal activada y luego retirada
+    assert svc.passwords[0][0] == "" and svc.passwords[0][1]
+    assert svc.passwords[1] == (svc.passwords[0][1], "")
+    # la contraseña solo viaja por variable de entorno al descifrar
+    decrypt_cmd, decrypt_env = runner.calls[0]
+    assert decrypt_env["MVT_IOS_BACKUP_PASSWORD"] == svc.passwords[0][1]
+    assert svc.passwords[0][1] not in " ".join(decrypt_cmd)
+    assert "MVT_IOS_BACKUP_PASSWORD" not in runner.calls[1][1]
+    assert report.mvt_modules == ["safari_history", "sms"]
+    assert any("roleaccountd" in f.title for f in report.findings)  # shutdown.log del sysdiagnose
+    assert len(report.artifacts) == 1
+    assert events[-1] == 100 and events == sorted(events)
+
+
+def test_deep_existing_password_is_not_changed(tmp_path):
+    report, runner, _ = _run(tmp_path, will_encrypt=True, password="secreto", detected=True)
+    assert report.status == "finished"
+    assert FakeBackupServices.instances[0].passwords == []
+    assert runner.calls[0][1]["MVT_IOS_BACKUP_PASSWORD"] == "secreto"
+    assert report.verdict == "critical"
+    assert any(f.category == "mvt" and f.severity == "critical" for f in report.findings)
+    assert "secreto" not in report.model_dump_json()
+
+
+def test_deep_existing_password_required(tmp_path):
+    report, _, _ = _run(tmp_path, will_encrypt=True, password=None)
+    assert report.status == "failed"
+    assert "contraseña" in report.error
+
+
+def test_parse_mvt_results_clean(tmp_path):
+    (tmp_path / "a.json").write_text("[]")
+    findings, modules = parse_mvt_results(tmp_path)
+    assert modules == ["a"] and findings[0].severity == "clean"
+
+
+def test_disk_requirements():
+    dev = DeviceInfo(udid="u", disk_total=64_000_000_000, disk_free=31_000_000_000)
+    assert disk_requirements(120_000_000_000, dev) is None
+    assert "insuficiente" in disk_requirements(20_000_000_000, dev)

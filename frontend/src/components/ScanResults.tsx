@@ -18,8 +18,8 @@ const VERDICT: Record<Severity, { title: string; body: string }> = {
     body: "No hay coincidencias con IoC, pero sí configuraciones que pueden dar acceso a terceros. Confirma cada una con el propietario.",
   },
   clean: {
-    title: "Sin hallazgos en el escaneo rápido",
-    body: "No se encontraron indicadores de compromiso ni configuraciones de riesgo. Para una auditoría completa realiza la Extracción profunda.",
+    title: "Sin hallazgos",
+    body: "No se encontraron indicadores de compromiso ni configuraciones de riesgo.",
   },
   info: { title: "", body: "" },
 };
@@ -62,7 +62,7 @@ function FindingCard({ f }: { f: Finding }) {
   );
 }
 
-type Tab = "findings" | "apps" | "profiles" | "crashes";
+type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules";
 
 export function ScanResults({ report, onRescan }: { report: ScanReport; onRescan: () => void }) {
   const [tab, setTab] = useState<Tab>("findings");
@@ -79,17 +79,23 @@ export function ScanResults({ report, onRescan }: { report: ScanReport; onRescan
     [report.apps, appFilter],
   );
 
-  const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: "findings", label: "Hallazgos", count: report.findings.length },
-    { id: "apps", label: "Aplicaciones", count: report.apps.filter((a) => a.origin !== "system").length },
-    { id: "profiles", label: "Perfiles", count: report.profiles.length },
-    { id: "crashes", label: "Registros de fallos", count: report.crashes.length },
-  ];
+  const deep = report.kind === "deep";
+  const tabs: { id: Tab; label: string; count?: number }[] = deep
+    ? [
+        { id: "findings", label: "Hallazgos", count: report.findings.length },
+        { id: "modules", label: "Módulos mvt", count: report.mvt_modules.length },
+      ]
+    : [
+        { id: "findings", label: "Hallazgos", count: report.findings.length },
+        { id: "apps", label: "Aplicaciones", count: report.apps.filter((a) => a.origin !== "system").length },
+        { id: "profiles", label: "Perfiles", count: report.profiles.length },
+        { id: "crashes", label: "Registros de fallos", count: report.crashes.length },
+      ];
 
   return (
     <section className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-ink-700/70 px-5 py-3">
-        <h2 className="panel-title">Resultados del escaneo rápido</h2>
+        <h2 className="panel-title">{deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}</h2>
         <div className="flex items-center gap-3">
           <span className="font-mono text-[11px] text-slate-500">
             ID {report.scan_id} · {report.ioc_status}
@@ -238,6 +244,29 @@ export function ScanResults({ report, onRescan }: { report: ScanReport; onRescan
               ))}
             </div>
           ))}
+
+        {tab === "modules" && (
+          <div className="selectable grid gap-1 font-mono text-[12px] text-slate-400 sm:grid-cols-2 lg:grid-cols-3">
+            {report.mvt_modules.length === 0 && <p>mvt no generó resultados.</p>}
+            {report.mvt_modules.map((m) => (
+              <span key={m}>✓ {m}</span>
+            ))}
+          </div>
+        )}
+
+        {report.notes.length > 0 && (
+          <div className="rounded-lg border border-caution/40 bg-caution/10 p-3 text-sm text-caution">
+            {report.notes.map((n) => (
+              <p key={n} className="selectable">{n}</p>
+            ))}
+          </div>
+        )}
+
+        {report.output_dir && (
+          <p className="selectable truncate font-mono text-[11px] text-slate-500" title={report.output_dir}>
+            Carpeta de trabajo: {report.output_dir}
+          </p>
+        )}
 
         {Object.keys(report.artifacts).length > 0 && (
           <div className="rounded-lg border border-ink-700/60 bg-ink-850/50 p-3">

@@ -108,6 +108,9 @@ Todas las rutas (salvo `/api/health`) exigen `Authorization: Bearer <token>`.
 | GET | `/api/devices/{udid}?refresh=true` | Ficha completa de un equipo |
 | POST | `/api/devices/{udid}/pair` | Lanza «¿Confiar en esta computadora?» |
 | POST | `/api/devices/{udid}/quick-scan` | Inicia el escaneo rápido (progreso por WebSocket) |
+| GET | `/api/devices/{udid}/backup-encryption` | Indica si el equipo ya tiene contraseña de respaldo y el espacio disponible |
+| POST | `/api/devices/{udid}/deep-extraction` | Inicia la extracción profunda (`{"password": …}` si el equipo ya tiene una) |
+| POST | `/api/scans/{scan_id}/skip-sysdiagnose` | Omite la espera del sysdiagnose |
 | GET | `/api/scans/{scan_id}` | Informe de un escaneo |
 | GET | `/api/tunnel` | Estado del túnel RemoteXPC |
 | POST | `/api/tunnel/start` | Inicia tunneld con elevación (iOS 17+) |
@@ -118,7 +121,7 @@ Todas las rutas (salvo `/api/health`) exigen `Authorization: Bearer <token>`.
 
 - [x] Pantalla de conexión y detección automática
 - [x] Escaneo rápido: apps (sideload / empresariales), perfiles de configuración, MDM, supervisión, registros de fallos contra IoC y `shutdown.log` (si existe un sysdiagnose en el equipo)
-- [ ] Extracción profunda: backup cifrado, sysdiagnose, `mvt-ios` con IoCs actualizados
+- [x] Extracción profunda: backup cifrado, descifrado y `mvt-ios check-backup` con IoC actualizados, sysdiagnose con `shutdown.log`
 - [ ] Dashboard por severidad, informe PDF/JSON con SHA-256 y limpieza segura
 
 ## Escaneo rápido
@@ -132,6 +135,17 @@ Todo el acceso al dispositivo es de solo lectura. Pasos:
 5. **shutdown.log**: si el equipo guarda un sysdiagnose, se copia (con SHA-256), se extrae `shutdown.log` y se buscan procesos ejecutados desde rutas anómalas como `/private/var/db` o `/private/var/tmp`.
 
 Cada informe se guarda en JSON en `<carpeta de trabajo>/reports/<scan_id>.json`, y la evidencia copiada en `<carpeta de trabajo>/evidence/<scan_id>/`.
+
+## Extracción profunda
+
+1. **Preparar cifrado**: si el equipo no tiene contraseña de respaldo se activa una temporal aleatoria; si ya la tiene, se pide al usuario y no se modifica. El equipo puede pedir su código de desbloqueo.
+2. **Copia de seguridad cifrada** completa con Mobilebackup2, con progreso en tiempo real.
+3. **Restaurar**: la contraseña temporal se retira en cuanto termina la copia, también si algo falla. Si no pudiera retirarse, el informe explica cómo hacerlo desde Finder.
+4. **Descifrar** con `mvt-ios decrypt-backup`. La contraseña viaja solo por variable de entorno al proceso de mvt; no se escribe en disco, en registros ni en el informe.
+5. **Analizar** con `mvt-ios check-backup`. Cada `*_detected.json` se convierte en un hallazgo crítico.
+6. **Sysdiagnose**: la app pide pulsar los dos botones de volumen y el superior; detecta el archivo nuevo, lo copia con SHA-256 y analiza `shutdown.log`. Se puede omitir.
+
+Todo queda en `<carpeta de trabajo>/deep/<scan_id>/` (`backup/`, `decrypted/`, `mvt_results/`, `sysdiagnose/`). La copia descifrada contiene datos personales: hay que borrarla al terminar (Limpieza segura, próximo módulo).
 
 ## Pendiente de validar con dispositivo real
 

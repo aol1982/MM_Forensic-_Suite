@@ -82,7 +82,10 @@ Severity = Literal["critical", "warning", "info", "clean"]
 
 class Finding(BaseModel):
     severity: Severity
-    category: Literal["apps", "profiles", "mdm", "certificates", "crashes", "shutdown", "iocs"]
+    category: Literal[
+        "apps", "profiles", "mdm", "certificates", "crashes", "shutdown", "iocs",
+        "backup", "mvt", "sysdiagnose",
+    ]
     title: str
     detail: str
     evidence: dict = Field(default_factory=dict)
@@ -124,7 +127,7 @@ class StepStatus(BaseModel):
 
 class ScanReport(BaseModel):
     scan_id: str
-    kind: Literal["quick"] = "quick"
+    kind: Literal["quick", "deep"] = "quick"
     udid: str
     device: DeviceInfo | None = None
     started_at: str
@@ -138,6 +141,9 @@ class ScanReport(BaseModel):
     profiles: list[ProfileRecord] = Field(default_factory=list)
     crashes: list[CrashRecord] = Field(default_factory=list)
     artifacts: dict[str, str] = Field(default_factory=dict, description="ruta local -> SHA-256")
+    mvt_modules: list[str] = Field(default_factory=list)
+    output_dir: str | None = None
+    notes: list[str] = Field(default_factory=list)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -156,3 +162,14 @@ class ScanReport(BaseModel):
         if s["warning"]:
             return "warning"
         return "clean"
+
+
+class DeepExtractionRequest(BaseModel):
+    password: str | None = Field(default=None, description="Contraseña de respaldo existente del equipo")
+
+
+class BackupEncryptionStatus(BaseModel):
+    udid: str
+    will_encrypt: bool | None
+    host_disk_free: int | None = None
+    device_used: int | None = None

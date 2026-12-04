@@ -1,0 +1,428 @@
+"""Extracción profunda: copia de seguridad cifrada + mvt-ios + sysdiagnose.
+
+Flujo:
+  1. Preparar        -> comprueba el cifrado de respaldos; si no hay contraseña,
+                        activa una temporal (el equipo puede pedir su código).
+  2. Copia cifrada   -> Mobilebackup2 con progreso.
+  3. Restaurar       -> si la contraseña era temporal, se quita del equipo de inmediato.
+  4. Descifrar       -> mvt-ios decrypt-backup (contraseña por variable de entorno).
+  5. Analizar        -> mvt-ios check-backup contra los IoC descargados.
+  6. Sysdiagnose     -> el usuario lo genera con los botones del equipo; se copia,
+                        se calcula su SHA-256 y se analiza shutdown.log. Se puede omitir.
+
+La contraseña del usuario nunca se escribe en disco ni en los registros.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import re
+import secrets
+import sys
+import tarfile
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+from .iocs import IocChecker
+from .models import DeviceInfo, Finding, ScanReport, StepStatus
+from .quick_scan import _now, analyze_shutdown
+
+log = logging.getLogger("engine.deep")
+
+ProgressCallback = Callable[[ScanReport, int, str], Awaitable[None]]
+
+STEPS = [
+    ("prepare", "Preparar cifrado"),
+    ("backup", "Copia de seguridad cifrada"),
+    ("restore", "Restaurar configuración"),
+    ("decrypt", "Descifrar copia"),
+    ("mvt", "Análisis mvt-ios"),
+    ("sysdiagnose", "Sysdiagnose y shutdown.log"),
+]
+
+# Peso de cada paso en la barra de progreso global (suma 100).
+WEIGHTS = {"prepare": 3, "backup": 50, "restore": 2, "decrypt": 10, "mvt": 25, "sysdiagnose": 10}
+SYSDIAGNOSE_TIMEOUT = 15 * 60
+MVT_MODULE_RE = re.compile(r"Running module (\w+)|Loaded (\d+) results? from \"?(\w+)", re.I)
+
+
+class DeepExtractionError(Exception):
+    pass
+
+
+def mvt_command(*args: str) -> list[str]:
+    """Ejecuta mvt-ios a través del propio motor (funciona también empaquetado con PyInstaller)."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--mvt-ios", *args]
+    main_py = Path(__file__).resolve().parent.parent / "main.py"
+    return [sys.executable, str(main_py), "--mvt-ios", *args]
+
+
+def parse_mvt_results(results_dir: Path) -> tuple[list[Finding], list[str]]:
+    """Convierte los ficheros *_detected.json de mvt en hallazgos críticos."""
+    findings: list[Finding] = []
+    modules = sorted(p.stem for p in results_dir.glob("*.json") if not p.stem.endswith("_detected"))
+    for detected in sorted(results_dir.glob("*_detected.json")):
+        module = detected.stem[: -len("_detected")]
+        try:
+            records = json.loads(detected.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not records:
+            continue
+        if isinstance(records, dict):
+            records = [records]
+        sample = [
+            {k: v for k, v in r.items() if k in ("matched_indicator", "url", "domain", "process_name",
+                                                   "proc_name", "name", "bundle_id", "isodate", "timestamp")}
+            or r
+            for r in records[:5]
+            if isinstance(r, dict)
+        ]
+        findings.append(Finding(
+            severity="critical", category="mvt",
+            title=f"mvt detectó {len(records)} coincidencia(s) en el módulo {module}",
+            detail="Registros del equipo coinciden con indicadores de compromiso publicados. "
+                   "Revisa el fichero completo en la carpeta de resultados.",
+            evidence={"module": module, "count": len(records), "file": str(detected), "sample": sample},
+        ))
+    if not findings:
+        findings.append(Finding(
+            severity="clean", category="mvt",
+            title="mvt-ios no encontró coincidencias con indicadores",
+            detail=f"{len(modules)} módulos analizados sobre la copia de seguridad descifrada.",
+            evidence={"modules": len(modules)},
+        ))
+    return findings, modules
+
+
+def _extract_shutdown_from_tar(path: Path) -> str | None:
+    with tarfile.open(path, mode="r:*") as tar:
+        for member in tar:
+            if member.isfile() and member.name.endswith("shutdown.log"):
+                fh = tar.extractfile(member)
+                return fh.read().decode("utf-8", errors="replace") if fh else None
+    return None
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class DeepExtraction:
+    def __init__(self, udid: str, work_dir: Path, services_factory: Callable[[str], Any],
+                 password: str | None = None, iocs: IocChecker | None = None,
+                 device: DeviceInfo | None = None,
+                 command_runner: Callable[..., Awaitable[int]] | None = None) -> None:
+        self.report = ScanReport(
+            scan_id=uuid.uuid4().hex[:12],
+            kind="deep",
+            udid=udid,
+            device=device,
+            started_at=_now(),
+            steps=[StepStatus(id=i, label=l) for i, l in STEPS],
+        )
+        self.root = work_dir / "deep" / self.report.scan_id
+        self.report.output_dir = str(self.root)
+        self.work_dir = work_dir
+        self.services_factory = services_factory
+        self._user_password = password
+        self.iocs = iocs or IocChecker()
+        self.run_command = command_runner or self._run_command
+        self.skip_sysdiagnose = asyncio.Event()
+        self._progress: ProgressCallback | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._last_emit = 0.0
+        self._max_pct = 0
+        self.size_settle_seconds = 5.0
+
+    # ---------------------------------------------------------- utilidades
+    def _step(self, step_id: str) -> StepStatus:
+        return next(s for s in self.report.steps if s.id == step_id)
+
+    def _base_percent(self, step_id: str) -> int:
+        total = 0
+        for sid, _ in STEPS:
+            if sid == step_id:
+                return total
+            total += WEIGHTS[sid]
+        return total
+
+    async def _emit(self, step_id: str, fraction: float, message: str) -> None:
+        pct = self._base_percent(step_id) + int(WEIGHTS[step_id] * max(0.0, min(fraction, 1.0)))
+        pct = min(pct, 99)
+        if pct < self._max_pct:
+            return  # aviso atrasado de un paso anterior: la barra nunca retrocede
+        self._max_pct = pct
+        if self._progress:
+            await self._progress(self.report, pct, message)
+
+    def _emit_threadsafe(self, step_id: str, fraction: float, message: str) -> None:
+        now = time.monotonic()
+        if now - self._last_emit < 1.0 and fraction < 1.0:
+            return
+        self._last_emit = now
+        coro = self._emit(step_id, fraction, message)
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is self._loop and running is not None:
+            running.create_task(coro)
+        elif self._loop is not None:
+            asyncio.run_coroutine_threadsafe(coro, self._loop)
+
+    async def _begin(self, step_id: str, message: str) -> StepStatus:
+        st = self._step(step_id)
+        st.status = "running"
+        await self._emit(step_id, 0, message)
+        return st
+
+    async def _run_command(self, cmd: list[str], env: dict[str, str], on_line: Callable[[str], None]) -> int:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, env=env,
+        )
+        assert proc.stdout is not None
+        async for raw in proc.stdout:
+            on_line(raw.decode("utf-8", errors="replace").rstrip())
+        return await proc.wait()
+
+    # ------------------------------------------------------------- ejecución
+    async def run(self, progress: ProgressCallback) -> ScanReport:
+        self._progress = progress
+        self._loop = asyncio.get_running_loop()
+        r = self.report
+        temp_password: str | None = None
+        password_active_on_device = False
+
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            backup_dir = self.root / "backup"
+            decrypted_dir = self.root / "decrypted"
+            results_dir = self.root / "mvt_results"
+
+            async with self.services_factory(r.udid) as svc:
+                # 1. Preparar cifrado ------------------------------------------
+                st = await self._begin("prepare", "Comprobando el cifrado de respaldos…")
+                will_encrypt = await svc.backup_will_encrypt()
+                if will_encrypt:
+                    if not self._user_password:
+                        raise DeepExtractionError(
+                            "El equipo ya tiene una contraseña de respaldo: introdúcela para continuar"
+                        )
+                    password = self._user_password
+                    st.detail = "Se usa la contraseña de respaldo existente"
+                else:
+                    temp_password = secrets.token_urlsafe(18)
+                    await self._emit("prepare", 0.5, "Activando cifrado temporal (el equipo puede pedir su código)…")
+                    await svc.change_backup_password(backup_dir, old="", new=temp_password)
+                    password_active_on_device = True
+                    password = temp_password
+                    st.detail = "Cifrado temporal activado"
+                st.status = "done"
+
+                # 2. Copia de seguridad ----------------------------------------
+                st = await self._begin("backup", "Creando copia de seguridad cifrada…")
+
+                def on_backup(value: Any) -> None:
+                    try:
+                        pct = float(value)
+                    except (TypeError, ValueError):
+                        return
+                    frac = pct / 100 if pct > 1 else pct
+                    self._emit_threadsafe("backup", frac, f"Creando copia de seguridad cifrada… {int(frac * 100)}%")
+
+                backup_path = await svc.create_backup(backup_dir, on_backup)
+                st.status, st.detail = "done", str(backup_path)
+
+                # 3. Restaurar --------------------------------------------------
+                st = await self._begin("restore", "Retirando el cifrado temporal del equipo…")
+                if temp_password:
+                    try:
+                        await svc.change_backup_password(backup_dir, old=temp_password, new="")
+                        password_active_on_device = False
+                        st.status, st.detail = "done", "Cifrado temporal retirado"
+                    except Exception as exc:
+                        st.status, st.detail = "error", str(exc)
+                else:
+                    st.status, st.detail = "skipped", "La contraseña del propietario no se modifica"
+
+                # Sysdiagnose existentes antes de pedir uno nuevo (para reconocer el nuevo después).
+                sysdiag_baseline = {e["path"] for e in await self._safe_crash_entries(svc)}
+
+                # 4. Descifrar --------------------------------------------------
+                st = await self._begin("decrypt", "Descifrando la copia de seguridad…")
+                env = {**os.environ, "MVT_IOS_BACKUP_PASSWORD": password}
+                code = await self.run_command(
+                    mvt_command("decrypt-backup", "-d", str(decrypted_dir), str(backup_path)),
+                    env, lambda line: self._mvt_line("decrypt", line),
+                )
+                if code != 0 or not decrypted_dir.exists():
+                    raise DeepExtractionError(
+                        "No se pudo descifrar la copia (¿contraseña de respaldo incorrecta?)"
+                    )
+                st.status = "done"
+
+                # 5. mvt check-backup ------------------------------------------
+                st = await self._begin("mvt", "Analizando la copia con mvt-ios…")
+                self._mvt_modules_seen = 0
+                results_dir.mkdir(parents=True, exist_ok=True)
+                env_check = {k: v for k, v in env.items() if k != "MVT_IOS_BACKUP_PASSWORD"}
+                code = await self.run_command(
+                    mvt_command("check-backup", "--output", str(results_dir), str(decrypted_dir)),
+                    env_check, lambda line: self._mvt_line("mvt", line),
+                )
+                found, modules = parse_mvt_results(results_dir)
+                r.findings += found
+                r.mvt_modules = modules
+                st.status = "done" if code == 0 else "error"
+                st.detail = f"{len(modules)} módulos" + ("" if code == 0 else f" (mvt terminó con código {code})")
+
+                # 6. Sysdiagnose -----------------------------------------------
+                await self._sysdiagnose_step(svc, sysdiag_baseline)
+
+            r.status = "finished"
+        except Exception as exc:
+            log.exception("Extracción profunda fallida")
+            r.status, r.error = "failed", str(exc)
+            for s in r.steps:
+                if s.status == "running":
+                    s.status, s.detail = "error", str(exc)
+        finally:
+            if password_active_on_device and temp_password:
+                await self._emergency_remove_password(temp_password)
+
+        r.findings.append(Finding(
+            severity="info", category="backup", title="Datos sensibles en esta computadora",
+            detail="La copia descifrada contiene mensajes, historial y otros datos personales. "
+                   "Elimínala con la Limpieza segura cuando termines la revisión.",
+            evidence={"output_dir": r.output_dir},
+        ))
+        r.finished_at = _now()
+        self._save()
+        await progress(r, 100, "Extracción completada" if r.status == "finished" else "Extracción con errores")
+        return r
+
+    async def _safe_crash_entries(self, svc: Any, flush: bool = False) -> list[dict]:
+        try:
+            return await svc.crash_entries(flush=flush)
+        except Exception as exc:
+            log.warning("No se pudieron listar los registros de diagnóstico: %s", exc)
+            return []
+
+    def _mvt_line(self, step_id: str, line: str) -> None:
+        if not line:
+            return
+        log.info("mvt: %s", line[-300:])
+        if step_id == "mvt" and MVT_MODULE_RE.search(line):
+            self._mvt_modules_seen = getattr(self, "_mvt_modules_seen", 0) + 1
+            frac = min(self._mvt_modules_seen / 45, 0.95)  # ~45 módulos en un respaldo iOS
+            self._emit_threadsafe("mvt", frac, f"Analizando con mvt-ios… ({self._mvt_modules_seen} módulos)")
+
+    async def _sysdiagnose_step(self, svc: Any, baseline: set[str]) -> None:
+        st = await self._begin(
+            "sysdiagnose",
+            "Genera un sysdiagnose: pulsa a la vez ambos botones de volumen y el botón superior "
+            "durante 1 segundo. El equipo vibrará o hará una captura. Puede tardar hasta 10 minutos.",
+        )
+        st.detail = "Esperando que el equipo genere el sysdiagnose…"
+        deadline = time.monotonic() + SYSDIAGNOSE_TIMEOUT
+        archive: dict | None = None
+        while time.monotonic() < deadline and not self.skip_sysdiagnose.is_set():
+            entries = await self._safe_crash_entries(svc, flush=True)
+            new = [e for e in entries if e["path"] not in baseline and "sysdiagnose" in e["path"]
+                   and e["path"].endswith((".tar.gz", ".tgz"))]
+            if new:
+                archive = max(new, key=lambda e: e.get("modified") or "")
+                break
+            elapsed = SYSDIAGNOSE_TIMEOUT - (deadline - time.monotonic())
+            await self._emit("sysdiagnose", min(elapsed / SYSDIAGNOSE_TIMEOUT, 0.6),
+                             "Esperando el sysdiagnose del equipo (pulsa los botones de volumen + superior)…")
+            try:
+                await asyncio.wait_for(self.skip_sysdiagnose.wait(), timeout=10)
+            except asyncio.TimeoutError:
+                pass
+
+        if archive is None:
+            st.status = "skipped"
+            st.detail = "Omitido por el usuario" if self.skip_sysdiagnose.is_set() else "No se generó a tiempo"
+            self.report.findings.append(Finding(
+                severity="info", category="sysdiagnose", title="Sysdiagnose no analizado",
+                detail="Sin sysdiagnose no se revisa shutdown.log. Puedes repetir la extracción para incluirlo.",
+            ))
+            return
+
+        # El archivo aparece antes de terminar de escribirse: se espera a que su tamaño se estabilice.
+        await self._emit("sysdiagnose", 0.7, "Copiando el sysdiagnose…")
+        size = -1
+        for _ in range(30):
+            current = next((e.get("size") for e in await self._safe_crash_entries(svc) if e["path"] == archive["path"]), None)
+            if current and current == size:
+                break
+            size = current or -1
+            await asyncio.sleep(self.size_settle_seconds)
+
+        local = await svc.pull_crash_file(archive["path"], self.root / "sysdiagnose")
+        self.report.artifacts[str(local)] = await asyncio.to_thread(_sha256, local)
+        await self._emit("sysdiagnose", 0.9, "Analizando shutdown.log…")
+        text = await asyncio.to_thread(_extract_shutdown_from_tar, local)
+        if text is None:
+            st.status, st.detail = "done", "El sysdiagnose no contiene shutdown.log"
+            return
+        if not self.iocs.loaded:
+            await asyncio.to_thread(self.iocs.load, False)
+        self.report.findings += analyze_shutdown(text, self.iocs, archive["path"])
+        st.status, st.detail = "done", f"Analizado {local.name}"
+
+    async def _emergency_remove_password(self, temp_password: str) -> None:
+        """Último intento de retirar el cifrado temporal si algo falló a mitad."""
+        try:
+            async with self.services_factory(self.report.udid) as svc:
+                await svc.change_backup_password(self.root / "backup", old=temp_password, new="")
+            log.info("Cifrado temporal retirado tras el error")
+        except Exception as exc:
+            log.error("No se pudo retirar el cifrado temporal: %s", exc)
+            self.report.notes.append(
+                "El equipo quedó con una contraseña de respaldo temporal. Retírala desde Finder "
+                "(Ubicaciones › equipo › desmarcar «Encriptar respaldo local») usando esta contraseña: "
+                f"{temp_password}"
+            )
+            self.report.findings.append(Finding(
+                severity="warning", category="backup", title="Contraseña de respaldo temporal sin retirar",
+                detail="No se pudo desactivar el cifrado temporal. La contraseña está en las notas del informe.",
+            ))
+
+    def _save(self) -> None:
+        try:
+            reports = self.work_dir / "reports"
+            reports.mkdir(parents=True, exist_ok=True)
+            (reports / f"{self.report.scan_id}.json").write_text(
+                self.report.model_dump_json(indent=2), encoding="utf-8"
+            )
+        except OSError as exc:
+            log.warning("No se pudo guardar el informe: %s", exc)
+
+
+def disk_requirements(host_free: int | None, device: DeviceInfo | None) -> str | None:
+    """Mensaje de error si no hay espacio para la copia + su versión descifrada."""
+    if host_free is None or device is None or device.disk_total is None or device.disk_free is None:
+        return None
+    used = device.disk_total - device.disk_free
+    needed = int(used * 2.2)
+    if host_free < needed:
+        gb = 1000**3
+        return (f"Espacio insuficiente: se necesitan unos {needed / gb:.0f} GB libres "
+                f"(copia + descifrado) y hay {host_free / gb:.0f} GB.")
+    return None
+
+
+__all__ = ["DeepExtraction", "DeepExtractionError", "disk_requirements", "mvt_command", "parse_mvt_results"]

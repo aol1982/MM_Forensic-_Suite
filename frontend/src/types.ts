@@ -89,7 +89,7 @@ export type Severity = "critical" | "warning" | "info" | "clean";
 
 export interface Finding {
   severity: Severity;
-  category: "apps" | "profiles" | "mdm" | "certificates" | "crashes" | "shutdown" | "iocs";
+  category: string;
   title: string;
   detail: string;
   evidence: Record<string, unknown>;
@@ -131,7 +131,7 @@ export interface StepStatus {
 
 export interface ScanReport {
   scan_id: string;
-  kind: "quick";
+  kind: "quick" | "deep";
   udid: string;
   device: DeviceInfo | null;
   started_at: string;
@@ -145,6 +145,9 @@ export interface ScanReport {
   profiles: ProfileRecord[];
   crashes: CrashRecord[];
   artifacts: Record<string, string>;
+  mvt_modules: string[];
+  output_dir: string | null;
+  notes: string[];
   summary: Record<Severity, number>;
   verdict: Severity;
 }
@@ -152,7 +155,15 @@ export interface ScanReport {
 export interface ScanProgress {
   scan_id: string;
   udid: string;
+  kind?: "quick" | "deep";
   percent: number;
   message: string;
   steps: StepStatus[];
+}
+
+export interface BackupEncryptionStatus {
+  udid: string;
+  will_encrypt: boolean | null;
+  host_disk_free: number | null;
+  device_used: number | null;
 }
