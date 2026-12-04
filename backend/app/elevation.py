@@ -20,6 +20,7 @@ import json
 import logging
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import urllib.error
@@ -65,14 +66,28 @@ class TunnelManager:
         return await asyncio.to_thread(self._status_sync)
 
     def _status_sync(self) -> TunnelStatus:
-        url = f"http://{TUNNELD_HOST}:{TUNNELD_PORT}/"
+        # tunneld está activo si su puerto acepta conexiones; la ruta que lista
+        # los túneles cambia entre versiones de pymobiledevice3, así que se prueban varias.
         try:
-            with urllib.request.urlopen(url, timeout=1.0) as resp:
-                data = json.loads(resp.read().decode() or "{}")
-            tunnels = data if isinstance(data, dict) else {}
-            return TunnelStatus(running=True, tunnels=tunnels, detail=f"{len(tunnels)} túnel(es) activo(s)")
-        except (urllib.error.URLError, OSError, ValueError):
+            socket.create_connection((TUNNELD_HOST, TUNNELD_PORT), timeout=1.0).close()
+        except OSError:
             return TunnelStatus(running=False, detail="tunneld no está en ejecución")
+
+        for path in ("/", "/list", "/tunnels"):
+            url = f"http://{TUNNELD_HOST}:{TUNNELD_PORT}{path}"
+            try:
+                with urllib.request.urlopen(url, timeout=2.0) as resp:
+                    data = json.loads(resp.read().decode() or "{}")
+            except (urllib.error.URLError, OSError, ValueError):
+                continue
+            if isinstance(data, dict):
+                active = {k: v for k, v in data.items() if v}
+                return TunnelStatus(
+                    running=True,
+                    tunnels=data,
+                    detail=f"tunneld activo · {len(active)} equipo(s) con túnel",
+                )
+        return TunnelStatus(running=True, detail="tunneld activo en 127.0.0.1:49151")
 
     async def start(self, wait_seconds: float = 45.0) -> TunnelStatus:
         current = await self.status()
