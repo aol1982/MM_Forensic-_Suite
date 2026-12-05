@@ -74,6 +74,6 @@ Los instaladores quedan en `frontend/src-tauri/target/release/bundle/`.
 1. Sube la versión en `frontend/package.json`, `frontend/src-tauri/tauri.conf.json`, `frontend/src-tauri/Cargo.toml` y `backend/app/__init__.py`.
 2. Crea y sube la etiqueta:
    ```bash
-   git tag v0.2.1 && git push origin v0.2.1
+   git tag v0.2.2 && git push origin v0.2.2
    ```
 3. GitHub Actions compila las cuatro variantes y crea un **borrador de Release**. Revísalo y pulsa *Publish*.

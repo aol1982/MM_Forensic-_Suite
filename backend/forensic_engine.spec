@@ -1,18 +1,26 @@
 # PyInstaller: genera el binario único del motor que Tauri lanza como sidecar.
 #   pyinstaller --clean --noconfirm forensic_engine.spec
 # Usa scripts/build_sidecar.py para compilar y copiarlo con el sufijo de plataforma.
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metadata
 
 datas = [("app/product_names.json", "app")]
 binaries = []
 hiddenimports = collect_submodules("app") + collect_submodules("uvicorn")
 
-for pkg in ("pymobiledevice3", "mvt", "developer_disk_image", "pytun_pmd3", "ipsw_parser", "reportlab"):
+for pkg in ("pymobiledevice3", "mvt", "developer_disk_image", "pytun_pmd3", "ipsw_parser", "pyimg4", "reportlab"):
     try:
         d, b, h = collect_all(pkg)
         datas += d
         binaries += b
         hiddenimports += h
+    except Exception:
+        pass
+
+# Varias dependencias consultan sus metadatos (importlib.metadata) al arrancar;
+# sin ellos el binario falla con «No package metadata was found for ...».
+for pkg in ("pymobiledevice3", "mvt", "pyimg4", "ipsw_parser", "developer_disk_image"):
+    try:
+        datas += copy_metadata(pkg, recursive=True)
     except Exception:
         pass
 
