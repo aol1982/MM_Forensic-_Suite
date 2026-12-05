@@ -1,6 +1,6 @@
 [package]
 name = "ios-info-extrac"
-version = "0.2.3"
+version = "0.2.4"
 description = "Auditoría forense local de iPhone y iPad"
 authors = ["Alfredo Molina"]
 license-file = "../../LICENSE"

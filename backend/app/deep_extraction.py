@@ -256,6 +256,17 @@ class DeepExtraction:
                         log.info("Cifrado temporal retirado del equipo")
                     except Exception as exc:
                         st.status, st.detail = "error", str(exc)
+                        log.error("No se pudo retirar el cifrado temporal: %s", exc)
+                        r.notes.append(
+                            "El equipo puede haber quedado con una contraseña de respaldo temporal. "
+                            "Retírala desde Finder (equipo › desmarcar «Encriptar respaldo local») "
+                            f"con esta contraseña: {temp_password}"
+                        )
+                        r.findings.append(Finding(
+                            severity="warning", category="backup",
+                            title="Contraseña de respaldo temporal sin retirar",
+                            detail="No se pudo desactivar el cifrado temporal; la contraseña está en las notas del informe.",
+                        ))
                 else:
                     st.status, st.detail = "skipped", "La contraseña del propietario no se modifica"
 
@@ -271,7 +282,11 @@ class DeepExtraction:
                 )
                 if code != 0 or not decrypted_dir.exists():
                     raise DeepExtractionError(
-                        "No se pudo descifrar la copia (¿contraseña de respaldo incorrecta?)"
+                        "No se pudo descifrar la copia: la contraseña de respaldo no coincide. "
+                        "Suele ocurrir cuando el equipo conserva una contraseña de respaldo de una "
+                        "ejecución anterior interrumpida. Retírala en el equipo (Ajustes › General › "
+                        "Transferir o restablecer › Restablecer › Restablecer todos los ajustes; no "
+                        "borra datos) y repite la extracción."
                     )
                 st.status = "done"
 
