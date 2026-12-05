@@ -437,6 +437,22 @@ def run_mvt_ios(args: list[str]) -> None:
     cli()
 
 
+def configure_tls() -> None:
+    """Apunta OpenSSL al almacén de certificados raíz de certifi.
+
+    El binario empaquetado no ve los certificados del sistema; sin esto fallan las
+    descargas de mvt (indicadores de compromiso actualizados, lista de sufijos).
+    """
+    try:
+        import certifi
+    except ImportError:
+        return
+    bundle = certifi.where()
+    if os.path.exists(bundle):
+        for var in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
+            os.environ.setdefault(var, bundle)
+
+
 def selfcheck() -> int:
     """Importa las dependencias críticas; sirve para validar el binario empaquetado."""
     import importlib
@@ -460,6 +476,15 @@ def selfcheck() -> int:
         "app.reporting",
     ]
     failed = 0
+    configure_tls()
+    import ssl
+
+    roots = ssl.create_default_context().cert_store_stats().get("x509_ca", 0)
+    if roots:
+        print(f"ok      certificados raíz ({roots})")
+    else:
+        failed += 1
+        print("FALLO   certificados raíz: el almacén está vacío")
     for name in modules:
         try:
             importlib.import_module(name)
@@ -472,6 +497,7 @@ def selfcheck() -> int:
 
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
+    configure_tls()
     if argv[:1] == ["--selfcheck"]:
         sys.exit(selfcheck())
     if argv[:1] == ["--mvt-ios"]:

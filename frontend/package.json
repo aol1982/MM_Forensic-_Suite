@@ -3,7 +3,7 @@
   "private": true,
   "author": "Alfredo Molina",
   "license": "SEE LICENSE IN ../LICENSE",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
