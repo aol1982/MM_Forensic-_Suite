@@ -164,3 +164,7 @@ sha256sum -c informe_<scan_id>.sha256                                       # Li
 
 - **Modo de Aislamiento**: Apple no documenta la clave de lockdown. `LOCKDOWN_MODE_PROBES` en `device_scanner.py` prueba las candidatas conocidas y, si ninguna responde, la interfaz muestra «No determinado».
 - La API de `pymobiledevice3` cambia entre versiones mayores; `_call()` acepta funciones síncronas y asíncronas, pero conviene fijar la versión probada en `requirements.txt`.
+
+## Autoría y términos de uso
+
+© 2026 **Alfredo Molina**. Todos los derechos reservados. El uso de la aplicación queda bajo la responsabilidad del usuario, que debe contar con la autorización del propietario del dispositivo y cumplir la normativa aplicable. Consulta los términos completos en [LICENSE](LICENSE).

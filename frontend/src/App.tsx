@@ -143,6 +143,9 @@ export default function App() {
           </div>
 
           <LiveLog logs={engine.logs} onClear={engine.clearLogs} />
+          <p className="pb-2 text-center font-mono text-[11px] text-slate-600">
+            © 2026 Alfredo Molina · Uso bajo responsabilidad del usuario
+          </p>
         </div>
       </main>
     </div>

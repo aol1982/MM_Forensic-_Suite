@@ -1,4 +1,5 @@
 """Motor forense local (sidecar de la interfaz de escritorio).
+Copyright (c) 2026 Alfredo Molina. Todos los derechos reservados.
 
 Uso:
     python main.py                     # puerto libre, token aleatorio o FE_TOKEN

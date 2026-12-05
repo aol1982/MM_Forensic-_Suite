@@ -1,0 +1,33 @@
+iOS Info Extrac
+Copyright (c) 2026 Alfredo Molina. Todos los derechos reservados.
+
+TÉRMINOS DE REFERENCIA Y USO
+
+1. Titularidad. Este software y su documentación son obra de Alfredo Molina,
+   quien conserva todos los derechos sobre ellos. No se concede licencia
+   alguna, salvo la de uso descrita en este documento, sin autorización
+   escrita del titular.
+
+2. Uso autorizado. El software se destina a auditorías forenses locales de
+   dispositivos iPhone y iPad. Solo debe usarse sobre dispositivos propios o
+   con la autorización expresa de su propietario.
+
+3. Responsabilidad del usuario. El uso del software queda bajo la exclusiva
+   responsabilidad de quien lo utiliza. El usuario responde de contar con la
+   autorización necesaria, de cumplir la legislación aplicable (incluida la de
+   protección de datos y privacidad) y de la custodia de la información que
+   se extraiga, se almacene o se exporte.
+
+4. Sin garantía. El software se entrega «tal cual», sin garantías de ningún
+   tipo, expresas o implícitas, incluidas las de comerciabilidad, idoneidad
+   para un fin determinado y ausencia de errores. Un resultado sin hallazgos
+   no prueba que el dispositivo esté libre de compromiso.
+
+5. Limitación de responsabilidad. El autor no responde de daños directos o
+   indirectos, pérdida de datos ni consecuencias derivadas del uso o de la
+   imposibilidad de usar el software.
+
+6. Componentes de terceros. El software incluye o utiliza componentes de
+   terceros (entre ellos pymobiledevice3 y Mobile Verification Toolkit) que
+   se rigen por sus propias licencias. Nada de lo aquí dispuesto modifica
+   esas licencias.

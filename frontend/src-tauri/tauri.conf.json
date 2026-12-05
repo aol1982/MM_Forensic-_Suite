@@ -30,6 +30,8 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
+    "publisher": "Alfredo Molina",
+    "copyright": "Copyright © 2026 Alfredo Molina. Todos los derechos reservados.",
     "shortDescription": "Auditoría forense local de iPhone y iPad",
     "externalBin": [
       "binaries/forensic-engine"
