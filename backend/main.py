@@ -519,6 +519,24 @@ def configure_tls() -> None:
             os.environ.setdefault(var, bundle)
 
 
+def configure_offline_suffix_list() -> None:
+    """Hace que tldextract use su lista de sufijos incluida, sin descargarla.
+
+    mvt consulta tldextract muchas veces; si la descarga de publicsuffix.org no responde,
+    cada consulta espera el tiempo de espera completo y el análisis tarda horas.
+    """
+    try:
+        import tldextract
+        from tldextract import tldextract as impl
+
+        offline = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+        impl.TLD_EXTRACTOR = offline
+        impl.extract = offline
+        tldextract.extract = offline
+    except Exception:  # noqa: BLE001 - si falla, mvt seguirá con su comportamiento normal
+        pass
+
+
 def selfcheck() -> int:
     """Importa las dependencias críticas; sirve para validar el binario empaquetado."""
     import importlib
@@ -543,6 +561,7 @@ def selfcheck() -> int:
     ]
     failed = 0
     configure_tls()
+    configure_offline_suffix_list()
     import ssl
 
     roots = ssl.create_default_context().cert_store_stats().get("x509_ca", 0)
@@ -551,6 +570,18 @@ def selfcheck() -> int:
     else:
         failed += 1
         print("FALLO   certificados raíz: el almacén está vacío")
+    try:
+        import tldextract
+
+        suffix = tldextract.extract("www.ejemplo.co.uk").suffix
+        if suffix == "co.uk":
+            print("ok      lista de sufijos sin conexión")
+        else:
+            failed += 1
+            print(f"FALLO   lista de sufijos: se esperaba co.uk y salió {suffix!r}")
+    except Exception as exc:  # noqa: BLE001
+        failed += 1
+        print(f"FALLO   lista de sufijos: {exc}")
     for name in modules:
         try:
             importlib.import_module(name)
@@ -564,6 +595,7 @@ def selfcheck() -> int:
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     configure_tls()
+    configure_offline_suffix_list()
     if argv[:1] == ["--selfcheck"]:
         sys.exit(selfcheck())
     if argv[:1] == ["--mvt-ios"]:

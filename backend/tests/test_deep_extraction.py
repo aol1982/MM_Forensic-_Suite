@@ -107,13 +107,15 @@ def test_deep_with_temporary_password(tmp_path):
     report, runner, events = _run(tmp_path)
     assert report.status == "finished", report.error
     svc = FakeBackupServices.instances[0]
-    # contraseña temporal activada y luego retirada
-    assert svc.passwords[0][0] == "" and svc.passwords[0][1]
-    assert svc.passwords[1] == (svc.passwords[0][1], "")
+    # contraseña temporal activada y luego retirada (con una conexión nueva)
+    calls = [c for inst in FakeBackupServices.instances for c in inst.passwords]
+    assert calls[0][0] == "" and calls[0][1]
+    assert calls[1] == (calls[0][1], "")
+    assert len(FakeBackupServices.instances) >= 2
     # la contraseña solo viaja por variable de entorno al descifrar
     decrypt_cmd, decrypt_env = runner.calls[0]
-    assert decrypt_env["MVT_IOS_BACKUP_PASSWORD"] == svc.passwords[0][1]
-    assert svc.passwords[0][1] not in " ".join(decrypt_cmd)
+    assert decrypt_env["MVT_IOS_BACKUP_PASSWORD"] == calls[0][1]
+    assert calls[0][1] not in " ".join(decrypt_cmd)
     assert "MVT_IOS_BACKUP_PASSWORD" not in runner.calls[1][1]
     assert report.mvt_modules == ["safari_history", "sms"]
     assert any("roleaccountd" in f.title for f in report.findings)  # shutdown.log del sysdiagnose
@@ -124,7 +126,7 @@ def test_deep_with_temporary_password(tmp_path):
 def test_deep_existing_password_is_not_changed(tmp_path):
     report, runner, _ = _run(tmp_path, will_encrypt=True, password="secreto", detected=True)
     assert report.status == "finished"
-    assert FakeBackupServices.instances[0].passwords == []
+    assert all(inst.passwords == [] for inst in FakeBackupServices.instances)
     assert runner.calls[0][1]["MVT_IOS_BACKUP_PASSWORD"] == "secreto"
     assert report.verdict == "critical"
     assert any(f.category == "mvt" and f.severity == "critical" for f in report.findings)
@@ -174,3 +176,44 @@ def test_mvt_alert_summary_without_detected_files(tmp_path):
     report = asyncio.run(job.run(progress))
     assert report.verdict == "critical"
     assert any("alta o crítica" in f.title for f in report.findings)
+
+
+class FlakyRemoval(FakeBackupServices):
+    """Falla al retirar el cifrado las primeras veces (el equipo cierra la conexión)."""
+    failures_left = 0
+
+    async def change_backup_password(self, backup_dir, old="", new=""):
+        if old and not new and FlakyRemoval.failures_left > 0:
+            FlakyRemoval.failures_left -= 1
+            raise ConnectionError("Connection was terminated abruptly")
+        await super().change_backup_password(backup_dir, old, new)
+
+
+def _run_flaky(tmp_path, failures):
+    FakeBackupServices.instances.clear()
+    FlakyRemoval.failures_left = failures
+    job = DeepExtraction("UDID", tmp_path, lambda u: FlakyRemoval(u), iocs=FakeIocs(), command_runner=fake_mvt(False))
+    job.size_settle_seconds = 0
+    job.retry_wait = 0
+
+    async def progress(*a):
+        pass
+
+    return asyncio.run(job.run(progress))
+
+
+def test_removal_is_retried_with_new_connection(tmp_path):
+    report = _run_flaky(tmp_path, failures=2)
+    restore = next(s for s in report.steps if s.id == "restore")
+    assert restore.status == "done"
+    assert not any("Contraseña de respaldo temporal" in f.title for f in report.findings)
+    assert not report.notes
+
+
+def test_removal_failure_leaves_the_password_in_the_report(tmp_path):
+    report = _run_flaky(tmp_path, failures=99)
+    restore = next(s for s in report.steps if s.id == "restore")
+    assert restore.status == "error"
+    assert any("Contraseña de respaldo temporal" in f.title for f in report.findings)
+    assert len([f for f in report.findings if "Contraseña de respaldo temporal" in f.title]) == 1
+    assert report.notes and "contraseña" in report.notes[0]

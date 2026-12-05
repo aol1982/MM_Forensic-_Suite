@@ -152,6 +152,7 @@ class DeepExtraction:
         self._max_pct = 0
         self._mvt_alerts: dict[str, int] = {}
         self._mvt_ioc_lines: list[str] = []
+        self.retry_wait = 3.0
         self.size_settle_seconds = 5.0
 
     # ---------------------------------------------------------- utilidades
@@ -259,24 +260,13 @@ class DeepExtraction:
                 # 3. Restaurar --------------------------------------------------
                 st = await self._begin("restore", "Retirando el cifrado temporal del equipo…")
                 if temp_password:
-                    try:
-                        await svc.change_backup_password(backup_dir, old=temp_password, new="")
+                    failure = await self._remove_password(temp_password)
+                    if failure is None:
                         password_active_on_device = False
                         st.status, st.detail = "done", "Cifrado temporal retirado"
-                        log.info("Cifrado temporal retirado del equipo")
-                    except Exception as exc:
-                        st.status, st.detail = "error", str(exc)
-                        log.error("No se pudo retirar el cifrado temporal: %s", exc)
-                        r.notes.append(
-                            "El equipo puede haber quedado con una contraseña de respaldo temporal. "
-                            "Retírala desde Finder (equipo › desmarcar «Encriptar respaldo local») "
-                            f"con esta contraseña: {temp_password}"
-                        )
-                        r.findings.append(Finding(
-                            severity="warning", category="backup",
-                            title="Contraseña de respaldo temporal sin retirar",
-                            detail="No se pudo desactivar el cifrado temporal; la contraseña está en las notas del informe.",
-                        ))
+                    else:
+                        st.status, st.detail = "error", str(failure)
+                        log.error("No se pudo retirar el cifrado temporal todavía: %s", failure)
                 else:
                     st.status, st.detail = "skipped", "La contraseña del propietario no se modifica"
 
@@ -536,23 +526,41 @@ class DeepExtraction:
         self.report.findings += analyze_shutdown(text, self.iocs, archive["path"])
         st.status, st.detail = "done", f"Analizado {local.name}"
 
+    async def _remove_password(self, temp_password: str, attempts: int = 3) -> Exception | None:
+        """Retira el cifrado temporal con una conexión nueva (la del respaldo la cierra el equipo).
+
+        Devuelve None si lo consiguió, o el último error tras agotar los intentos.
+        """
+        last: Exception | None = None
+        for attempt in range(1, attempts + 1):
+            try:
+                async with self.services_factory(self.report.udid) as svc:
+                    await svc.change_backup_password(self.root / "backup", old=temp_password, new="")
+                log.info("Cifrado temporal retirado del equipo")
+                return None
+            except Exception as exc:
+                last = exc
+                log.warning("Intento %d/%d de retirar el cifrado temporal falló: %s", attempt, attempts, exc)
+                if attempt < attempts:
+                    await asyncio.sleep(self.retry_wait * attempt)
+        return last
+
     async def _emergency_remove_password(self, temp_password: str) -> None:
         """Último intento de retirar el cifrado temporal si algo falló a mitad."""
-        try:
-            async with self.services_factory(self.report.udid) as svc:
-                await svc.change_backup_password(self.root / "backup", old=temp_password, new="")
+        failure = await self._remove_password(temp_password)
+        if failure is None:
             log.info("Cifrado temporal retirado tras el error")
-        except Exception as exc:
-            log.error("No se pudo retirar el cifrado temporal: %s", exc)
-            self.report.notes.append(
-                "El equipo quedó con una contraseña de respaldo temporal. Retírala desde Finder "
-                "(Ubicaciones › equipo › desmarcar «Encriptar respaldo local») usando esta contraseña: "
-                f"{temp_password}"
-            )
-            self.report.findings.append(Finding(
-                severity="warning", category="backup", title="Contraseña de respaldo temporal sin retirar",
-                detail="No se pudo desactivar el cifrado temporal. La contraseña está en las notas del informe.",
-            ))
+            return
+        log.error("No se pudo retirar el cifrado temporal: %s", failure)
+        self.report.notes.append(
+            "El equipo quedó con una contraseña de respaldo temporal. Retírala desde Finder "
+            "(Ubicaciones › equipo › desmarcar «Encriptar respaldo local») usando esta contraseña: "
+            f"{temp_password}"
+        )
+        self.report.findings.append(Finding(
+            severity="warning", category="backup", title="Contraseña de respaldo temporal sin retirar",
+            detail="No se pudo desactivar el cifrado temporal. La contraseña está en las notas del informe.",
+        ))
 
     def _save(self) -> None:
         try:
