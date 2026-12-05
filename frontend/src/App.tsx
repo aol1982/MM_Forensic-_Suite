@@ -9,11 +9,15 @@ import { EmptyState } from "./components/EmptyState";
 import { ScanProgressPanel } from "./components/ScanProgressPanel";
 import { ScanResults } from "./components/ScanResults";
 import { DeepExtractionDialog } from "./components/DeepExtractionDialog";
+import { ExportDialog } from "./components/ExportDialog";
+import { CleanupDialog } from "./components/CleanupDialog";
 
 export default function App() {
   const engine = useEngine();
   const [selected, setSelected] = useState<string | null>(null);
   const [deepDialog, setDeepDialog] = useState(false);
+  const [exportDialog, setExportDialog] = useState(false);
+  const [cleanupDialog, setCleanupDialog] = useState(false);
 
   // Selecciona automáticamente el primer equipo conectado y limpia al desconectar.
   useEffect(() => {
@@ -31,7 +35,12 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <Header phase={engine.phase} host={engine.host} />
+      <Header
+        phase={engine.phase}
+        host={engine.host}
+        onCleanup={() => setCleanupDialog(true)}
+        cleanupRunning={engine.cleanup.running}
+      />
 
       {engine.engineError && (
         <div className="mx-6 mt-4 flex items-center justify-between rounded-lg border border-critical/40 bg-critical/10 px-4 py-2.5 text-sm text-critical">
@@ -48,6 +57,24 @@ export default function App() {
           load={engine.getBackupEncryption}
           start={engine.startDeepExtraction}
           onClose={() => setDeepDialog(false)}
+        />
+      )}
+
+      {exportDialog && report && (
+        <ExportDialog
+          report={report}
+          exportReport={engine.exportReport}
+          reveal={engine.reveal}
+          onClose={() => setExportDialog(false)}
+        />
+      )}
+
+      {cleanupDialog && (
+        <CleanupDialog
+          load={engine.getCleanup}
+          start={engine.startCleanup}
+          state={engine.cleanup}
+          onClose={() => setCleanupDialog(false)}
         />
       )}
 
@@ -104,6 +131,8 @@ export default function App() {
                 {!scanning && report && (
                   <ScanResults
                     report={report}
+                    onExport={() => setExportDialog(true)}
+                    onCleanup={() => setCleanupDialog(true)}
                     onRescan={() =>
                       report.kind === "deep" ? setDeepDialog(true) : engine.startQuickScan(report.udid)
                     }

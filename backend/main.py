@@ -18,8 +18,10 @@ import json
 import logging
 import os
 import socket
+import subprocess
 import sys
 import threading
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -30,6 +32,7 @@ from starlette.applications import Starlette
 from app import __version__
 from app.config import ALLOWED_ORIGINS, Settings
 from app.device_scanner import DeviceScanner, DeviceScannerError
+from app.cleanup import disk_encryption_status, list_targets, secure_delete
 from app.deep_extraction import DeepExtraction, disk_requirements
 from app.device_services import DeviceServices
 from app.elevation import TunnelManager, run_tunneld_blocking
@@ -37,14 +40,18 @@ from app.host_env import collect_host_environment
 from app.models import (
     ActionResult,
     BackupEncryptionStatus,
+    CleanupRequest,
     DeepExtractionRequest,
     DeviceInfo,
+    ExportRequest,
     HostEnvironment,
+    RevealRequest,
     ScanReport,
     TrustState,
     TunnelStatus,
 )
 from app.quick_scan import QuickScan
+from app.reporting import export_report
 from app.security import build_token_dependency, verify_ws_token
 from app.ws_manager import ConnectionManager, WebSocketLogHandler
 
@@ -225,11 +232,111 @@ def create_app(settings: Settings) -> FastAPI:
         job.skip_sysdiagnose.set()
         return {"ok": True}
 
+    def _load_report(scan_id: str) -> ScanReport:
+        if scan_id in scans:
+            return scans[scan_id]
+        path = settings.work_dir / "reports" / f"{scan_id}.json"
+        if not path.is_file() or path.parent != (settings.work_dir / "reports"):
+            raise HTTPException(404, "Escaneo no encontrado")
+        return ScanReport.model_validate_json(path.read_text(encoding="utf-8"))
+
+    @app.get("/api/scans", dependencies=auth)
+    async def list_scans() -> list[dict]:
+        out = []
+        for path in sorted((settings.work_dir / "reports").glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+            try:
+                r = ScanReport.model_validate_json(path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            out.append({
+                "scan_id": r.scan_id, "kind": r.kind, "udid": r.udid, "status": r.status,
+                "device": r.device.marketing_name if r.device else None,
+                "started_at": r.started_at, "finished_at": r.finished_at,
+                "verdict": r.verdict, "summary": r.summary,
+            })
+        return out
+
     @app.get("/api/scans/{scan_id}", response_model=ScanReport, dependencies=auth)
     async def get_scan(scan_id: str) -> ScanReport:
-        if scan_id not in scans:
-            raise HTTPException(404, "Escaneo no encontrado")
-        return scans[scan_id]
+        return _load_report(scan_id)
+
+    @app.post("/api/scans/{scan_id}/export", dependencies=auth)
+    async def export_scan(scan_id: str, body: ExportRequest) -> dict:
+        report = _load_report(scan_id)
+        if report.status == "running":
+            raise HTTPException(409, "El análisis aún no ha terminado")
+        result = await asyncio.to_thread(
+            export_report, report, settings.work_dir / "exports",
+            body.examiner, body.case_number, body.notes,
+        )
+        log.info("Informe exportado: %s", result["directory"])
+        return result
+
+    @app.post("/api/reveal", dependencies=auth)
+    async def reveal(body: RevealRequest) -> dict:
+        """Muestra un fichero o carpeta de la carpeta de trabajo en Finder / Explorador / gestor de archivos."""
+        target = Path(body.path).resolve()
+        root = settings.work_dir.resolve()
+        if root not in (target, *target.parents) or not target.exists():
+            raise HTTPException(400, "Ruta fuera de la carpeta de trabajo")
+        if sys.platform == "darwin":
+            cmd = ["open", "-R", str(target)]
+        elif sys.platform == "win32":
+            cmd = ["explorer", f"/select,{target}"]
+        else:
+            cmd = ["xdg-open", str(target if target.is_dir() else target.parent)]
+        await asyncio.to_thread(subprocess.Popen, cmd)
+        return {"ok": True}
+
+    # ---------------------------------------------------------- limpieza segura
+    cleanup_task: dict[str, asyncio.Task] = {}
+
+    @app.get("/api/cleanup", dependencies=auth)
+    async def cleanup_targets() -> dict:
+        targets = await asyncio.to_thread(list_targets, settings.work_dir)
+        busy = {t.report.scan_id for t in deep_jobs.values()}
+        return {
+            "work_dir": str(settings.work_dir),
+            "encryption": await asyncio.to_thread(disk_encryption_status),
+            "targets": [
+                {"scan_id": t.scan_id, "path": str(t.path), "size": t.size, "files": t.files,
+                 "created": t.created, "kind": t.path.parent.name, "in_use": t.scan_id in busy}
+                for t in targets
+            ],
+        }
+
+    @app.post("/api/cleanup", dependencies=auth)
+    async def start_cleanup(body: CleanupRequest) -> dict:
+        if "current" in cleanup_task and not cleanup_task["current"].done():
+            raise HTTPException(409, "Ya hay una limpieza en curso")
+        targets = {t.scan_id: t for t in await asyncio.to_thread(list_targets, settings.work_dir)}
+        busy = {t.report.scan_id for t in deep_jobs.values()}
+        selected = [targets[i] for i in body.scan_ids if i in targets and i not in busy]
+        if not selected:
+            raise HTTPException(400, "No hay nada que limpiar con esa selección")
+        total = sum(t.size for t in selected) or 1
+        loop = asyncio.get_running_loop()
+
+        async def runner() -> None:
+            results, base = [], 0
+            last = [0.0]
+            for t in selected:
+                def progress(done: int, _total: int, message: str, offset: int = base, name: str = t.scan_id) -> None:
+                    now = loop.time()
+                    if now - last[0] < 0.5 and done < _total:
+                        return
+                    last[0] = now
+                    pct = int((offset + done) / total * 100)
+                    asyncio.run_coroutine_threadsafe(manager.broadcast(
+                        "cleanup_progress", {"percent": min(pct, 99), "message": f"{name}: {message}"}), loop)
+
+                results.append(await asyncio.to_thread(secure_delete, t.path, progress))
+                base += t.size
+            await manager.broadcast("cleanup_finished", {"results": results})
+
+        cleanup_task["current"] = asyncio.create_task(runner(), name="cleanup")
+        log.info("Limpieza segura iniciada: %d carpeta(s)", len(selected))
+        return {"started": [t.scan_id for t in selected]}
 
     @app.get("/api/tunnel", response_model=TunnelStatus, dependencies=auth)
     async def tunnel_status() -> TunnelStatus:

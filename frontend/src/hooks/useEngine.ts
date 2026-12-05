@@ -3,6 +3,9 @@ import { EngineClient, onEngineEvent, resolveEngine, restartEngine } from "../li
 import type {
   ActionResult,
   BackupEncryptionStatus,
+  CleanupInfo,
+  CleanupState,
+  ExportResult,
   DeviceInfo,
   EngineConnection,
   EngineEvent,
@@ -29,6 +32,7 @@ export function useEngine() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [scanProgress, setScanProgress] = useState<Record<string, ScanProgress>>({});
   const [scanReports, setScanReports] = useState<Record<string, ScanReport>>({});
+  const [cleanup, setCleanup] = useState<CleanupState>({ running: false, percent: 0, message: "" });
 
   const client = useRef<EngineClient | null>(null);
   const logId = useRef(0);
@@ -158,6 +162,18 @@ export function useEngine() {
             delete next[r.udid];
             return next;
           });
+          break;
+        }
+        case "cleanup_progress": {
+          const p = ev.payload as { percent: number; message: string };
+          setCleanup({ running: true, percent: p.percent, message: p.message });
+          break;
+        }
+        case "cleanup_finished": {
+          const p = ev.payload as { results: CleanupState["results"] };
+          setCleanup({ running: false, percent: 100, message: "Limpieza completada", results: p.results });
+          const errors = (p.results ?? []).reduce((n, r) => n + r.errors.length, 0);
+          log(errors ? "warning" : "success", errors ? `Limpieza con ${errors} error(es)` : "Limpieza segura completada", "limpieza", ev.ts);
           break;
         }
         case "tunnel_status":
@@ -311,6 +327,40 @@ export function useEngine() {
     [log],
   );
 
+  const exportReport = useCallback(
+    async (scanId: string, meta: { examiner?: string; case_number?: string; notes?: string }) => {
+      if (!client.current) throw new Error("Motor no disponible");
+      const r = await client.current.post<ExportResult>(`/api/scans/${scanId}/export`, meta);
+      log("success", `Informe exportado en ${r.directory}`, "informe");
+      return r;
+    },
+    [log],
+  );
+
+  const reveal = useCallback(async (path: string) => {
+    await client.current?.post("/api/reveal", { path });
+  }, []);
+
+  const getCleanup = useCallback(async () => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.get<CleanupInfo>("/api/cleanup");
+  }, []);
+
+  const startCleanup = useCallback(
+    async (scanIds: string[]) => {
+      if (!client.current) return "Motor no disponible";
+      try {
+        await client.current.post("/api/cleanup", { scan_ids: scanIds });
+        setCleanup({ running: true, percent: 0, message: "Iniciando limpieza…" });
+        log("warning", `Limpieza segura de ${scanIds.length} carpeta(s)`, "limpieza");
+        return null;
+      } catch (e) {
+        return String(e).replace(/^Error:\s*/, "");
+      }
+    },
+    [log],
+  );
+
   const startTunnel = useCallback(async () => {
     if (!client.current) return;
     setTunnelBusy(true);
@@ -344,6 +394,11 @@ export function useEngine() {
     scanReports,
     startQuickScan,
     getBackupEncryption,
+    exportReport,
+    reveal,
+    getCleanup,
+    startCleanup,
+    cleanup,
     startDeepExtraction,
     skipSysdiagnose,
     refreshHost,

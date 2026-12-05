@@ -167,3 +167,36 @@ export interface BackupEncryptionStatus {
   host_disk_free: number | null;
   device_used: number | null;
 }
+
+export interface ExportResult {
+  scan_id: string;
+  directory: string;
+  files: {
+    json: { path: string; sha256: string };
+    pdf: { path: string; sha256: string };
+    manifest: { path: string };
+  };
+}
+
+export interface CleanupTarget {
+  scan_id: string;
+  path: string;
+  size: number;
+  files: number;
+  created: number;
+  kind: "deep" | "evidence";
+  in_use: boolean;
+}
+
+export interface CleanupInfo {
+  work_dir: string;
+  encryption: { name: string; enabled: boolean | null; detail: string };
+  targets: CleanupTarget[];
+}
+
+export interface CleanupState {
+  running: boolean;
+  percent: number;
+  message: string;
+  results?: { path: string; files: number; bytes: number; errors: string[] }[];
+}

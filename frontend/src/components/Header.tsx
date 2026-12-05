@@ -9,7 +9,14 @@ const PHASE: Record<EnginePhase, { label: string; status: "ok" | "warning" | "er
   offline: { label: "Motor detenido", status: "error" },
 };
 
-export function Header({ phase, host }: { phase: EnginePhase; host: HostEnvironment | null }) {
+interface Props {
+  phase: EnginePhase;
+  host: HostEnvironment | null;
+  onCleanup?: () => void;
+  cleanupRunning?: boolean;
+}
+
+export function Header({ phase, host, onCleanup, cleanupRunning }: Props) {
   const p = PHASE[phase];
   return (
     <header className="flex items-center justify-between border-b border-ink-700/70 px-6 py-3.5">
@@ -32,6 +39,15 @@ export function Header({ phase, host }: { phase: EnginePhase; host: HostEnvironm
           <span className="hidden md:inline">
             {host.os} {host.os_version} · {host.arch} · motor v{host.engine_version}
           </span>
+        )}
+        {onCleanup && (
+          <button
+            onClick={onCleanup}
+            disabled={phase !== "online"}
+            className="rounded-full border border-ink-700 px-3 py-1.5 text-slate-300 transition hover:border-critical/60 hover:text-white disabled:opacity-40"
+          >
+            {cleanupRunning ? "Limpiando…" : "Limpieza segura"}
+          </button>
         )}
         <span className="flex items-center gap-2 rounded-full border border-ink-700 bg-ink-850 px-3 py-1.5">
           <StatusDot status={p.status} pulse={phase !== "offline"} />

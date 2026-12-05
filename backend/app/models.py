@@ -173,3 +173,17 @@ class BackupEncryptionStatus(BaseModel):
     will_encrypt: bool | None
     host_disk_free: int | None = None
     device_used: int | None = None
+
+
+class ExportRequest(BaseModel):
+    examiner: str | None = None
+    case_number: str | None = None
+    notes: str | None = None
+
+
+class CleanupRequest(BaseModel):
+    scan_ids: list[str]
+
+
+class RevealRequest(BaseModel):
+    path: str

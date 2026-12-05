@@ -7,7 +7,7 @@ datas = [("app/product_names.json", "app")]
 binaries = []
 hiddenimports = collect_submodules("app") + collect_submodules("uvicorn")
 
-for pkg in ("pymobiledevice3", "mvt", "developer_disk_image", "pytun_pmd3", "ipsw_parser"):
+for pkg in ("pymobiledevice3", "mvt", "developer_disk_image", "pytun_pmd3", "ipsw_parser", "reportlab"):
     try:
         d, b, h = collect_all(pkg)
         datas += d

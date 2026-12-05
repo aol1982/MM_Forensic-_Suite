@@ -64,7 +64,14 @@ function FindingCard({ f }: { f: Finding }) {
 
 type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules";
 
-export function ScanResults({ report, onRescan }: { report: ScanReport; onRescan: () => void }) {
+interface Props {
+  report: ScanReport;
+  onRescan: () => void;
+  onExport: () => void;
+  onCleanup?: () => void;
+}
+
+export function ScanResults({ report, onRescan, onExport, onCleanup }: Props) {
   const [tab, setTab] = useState<Tab>("findings");
   const [appFilter, setAppFilter] = useState<"user" | "all">("user");
   const v = report.status === "failed" ? null : VERDICT[report.verdict];
@@ -102,6 +109,14 @@ export function ScanResults({ report, onRescan }: { report: ScanReport; onRescan
           </span>
           <button className="btn-ghost !py-1 !text-xs" onClick={onRescan}>
             Repetir
+          </button>
+          {report.kind === "deep" && onCleanup && (
+            <button className="btn-ghost !py-1 !text-xs" onClick={onCleanup}>
+              Limpieza segura
+            </button>
+          )}
+          <button className="btn-primary !py-1 !text-xs" onClick={onExport} disabled={report.status === "running"}>
+            Exportar informe
           </button>
         </div>
       </div>
