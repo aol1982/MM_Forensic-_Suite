@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Permisos de la ventana principal. El sidecar se lanza desde Rust, no desde JavaScript.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:default"]
 }

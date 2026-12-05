@@ -111,6 +111,7 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
         ("Herramienta", f"iOS Info Extrac {__version__}"),
         ("Equipo del examinador", f"{meta['host']['os']} {meta['host']['os_version']} ({meta['host']['arch']})"),
         ("Indicadores IoC", report.ioc_status),
+        ("Actualización de indicadores", report.ioc_update),
         ("Observaciones", meta.get("notes")),
     ])]
 
@@ -174,6 +175,26 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
         story += [Paragraph("Perfiles de configuración", h2), kv_table(
             [(p.name or p.identifier, f"{p.identifier} - {p.organization or ''}") for p in report.profiles]
         )]
+
+    if report.ioc_sources:
+        total = sum(src.indicators for src in report.ioc_sources)
+        story += [Paragraph(_txt(f"Indicadores de compromiso utilizados ({total:,} en {len(report.ioc_sources)} fichero(s))"), h2),
+                  Paragraph("Ficheros STIX2 contra los que se comparó el análisis. La huella SHA-256 permite "
+                            "demostrar exactamente qué versión se usó.", small), Spacer(1, 3)]
+        for src in report.ioc_sources:
+            types = ", ".join(f"{k}: {v:,}" for k, v in src.types.items()) or "-"
+            campaigns = ", ".join(src.campaigns) or "-"
+            story.append(KeepTogether([
+                Paragraph(f"<b>{_txt(src.name)}</b> - {src.indicators:,} indicadores - "
+                          f"modificado {_txt(src.modified[:10])}", base),
+                Paragraph(_txt(f"Tipos: {types}"), small),
+                Paragraph(_txt(f"Campañas / familias: {campaigns}"), small),
+                Paragraph(_txt(f"SHA-256 {src.sha256}"), mono),
+                Spacer(1, 4),
+            ]))
+    elif report.kind == "deep":
+        story += [Paragraph("Indicadores de compromiso utilizados", h2),
+                  Paragraph("No se pudo documentar qué indicadores se usaron en este análisis.", small)]
 
     if report.mvt_modules:
         story += [Paragraph(_txt(f"Módulos de mvt-ios ejecutados ({len(report.mvt_modules)})"), h2),

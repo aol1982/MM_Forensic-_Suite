@@ -1,6 +1,6 @@
 [package]
 name = "ios-info-extrac"
-version = "0.2.4"
+version = "0.3.0"
 description = "Auditoría forense local de iPhone y iPad"
 authors = ["Alfredo Molina"]
 license-file = "../../LICENSE"
@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-shell = "2"
+tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }

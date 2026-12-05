@@ -129,6 +129,51 @@ export interface StepStatus {
   detail: string;
 }
 
+export interface IocSource {
+  name: string;
+  path: string;
+  sha256: string;
+  size: number;
+  modified: string;
+  indicators: number;
+  types: Record<string, number>;
+  campaigns: string[];
+}
+
+export interface ExplorerFile {
+  file_id: string | null;
+  domain: string;
+  path: string;
+  size: number | null;
+  label?: string;
+  plist_root?: string;
+}
+
+export interface ExplorerSummary {
+  stats: { files: number; domains: number };
+  domains: { domain: string; files: number }[];
+  quick: ExplorerFile[];
+  mvt: { module: string; records: number; detected: number }[];
+}
+
+export interface ExplorerFileInfo {
+  file_id: string | null;
+  root_file: string | null;
+  kind: "sqlite" | "plist" | "text" | "image" | "binary";
+  size: number;
+  local_path: string;
+  tables?: { name: string; rows: number | null }[];
+  text?: string;
+  plist?: unknown;
+}
+
+export interface TablePage {
+  columns: string[];
+  rows: unknown[][];
+  total: number;
+  offset: number;
+}
+
 export interface ScanReport {
   scan_id: string;
   kind: "quick" | "deep";
@@ -139,6 +184,8 @@ export interface ScanReport {
   status: "running" | "finished" | "failed";
   error: string | null;
   ioc_status: string;
+  ioc_update: string;
+  ioc_sources: IocSource[];
   steps: StepStatus[];
   findings: Finding[];
   apps: AppRecord[];

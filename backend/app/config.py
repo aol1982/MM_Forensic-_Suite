@@ -31,6 +31,11 @@ def default_work_dir() -> Path:
     return base / "iOSInfoExtrac" / "work"
 
 
+def default_reports_dir() -> Path:
+    """Carpeta visible para el usuario donde se guardan los informes exportados."""
+    return Path.home() / "Documents" / "iOS Info Extrac" / "Informes"
+
+
 @dataclass
 class Settings:
     host: str = "127.0.0.1"

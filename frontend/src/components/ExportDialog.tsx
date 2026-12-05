@@ -1,9 +1,14 @@
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
+import { isTauri } from "../lib/engine";
 import type { ExportResult, ScanReport } from "../types";
 
 interface Props {
   report: ScanReport;
-  exportReport: (scanId: string, meta: { examiner?: string; case_number?: string; notes?: string }) => Promise<ExportResult>;
+  exportReport: (
+    scanId: string,
+    meta: { directory?: string; examiner?: string; case_number?: string; notes?: string },
+  ) => Promise<ExportResult>;
+  getExportDir: () => Promise<string>;
   reveal: (path: string) => Promise<void>;
   onClose: () => void;
 }
@@ -18,13 +23,30 @@ function readExaminer(): string {
   }
 }
 
-export function ExportDialog({ report, exportReport, reveal, onClose }: Props) {
+export function ExportDialog({ report, exportReport, getExportDir, reveal, onClose }: Props) {
   const [examiner, setExaminer] = useState(readExaminer);
   const [caseNumber, setCaseNumber] = useState("");
   const [notes, setNotes] = useState("");
+  const [directory, setDirectory] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
+
+  useEffect(() => {
+    getExportDir()
+      .then(setDirectory)
+      .catch(() => {});
+  }, [getExportDir]);
+
+  const chooseFolder = async () => {
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const picked = await open({ directory: true, multiple: false, defaultPath: directory || undefined, title: "Carpeta donde guardar el informe" });
+      if (typeof picked === "string") setDirectory(picked);
+    } catch (e) {
+      setError(String(e).replace(/^Error:\s*/, ""));
+    }
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -35,7 +57,7 @@ export function ExportDialog({ report, exportReport, reveal, onClose }: Props) {
       } catch {
         /* sin almacenamiento local */
       }
-      setResult(await exportReport(report.scan_id, { examiner, case_number: caseNumber, notes }));
+      setResult(await exportReport(report.scan_id, { directory, examiner, case_number: caseNumber, notes }));
     } catch (e) {
       setError(String(e).replace(/^Error:\s*/, ""));
     } finally {
@@ -57,6 +79,23 @@ export function ExportDialog({ report, exportReport, reveal, onClose }: Props) {
 
         {!result ? (
           <div className="space-y-3 px-6 py-5">
+            <div className="text-xs text-slate-400">
+              Carpeta donde guardar
+              <div className="mt-1 flex gap-2">
+                <input
+                  className={`${field} font-mono text-xs`}
+                  value={directory}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setDirectory(e.target.value)}
+                  spellCheck={false}
+                />
+                {isTauri() && (
+                  <button type="button" className="btn-ghost shrink-0" onClick={chooseFolder}>
+                    Elegir…
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">Se crea una subcarpeta con el ID del análisis.</p>
+            </div>
             <label className="block text-xs text-slate-400">
               Perito / examinador
               <input className={`${field} mt-1`} value={examiner} onChange={(e: ChangeEvent<HTMLInputElement>) => setExaminer(e.target.value)} />
@@ -101,7 +140,7 @@ export function ExportDialog({ report, exportReport, reveal, onClose }: Props) {
               Mostrar en la carpeta
             </button>
           ) : (
-            <button className="btn-primary" onClick={submit} disabled={busy}>
+            <button className="btn-primary" onClick={submit} disabled={busy || !directory.trim()}>
               {busy ? "Generando…" : "Exportar PDF y JSON"}
             </button>
           )}

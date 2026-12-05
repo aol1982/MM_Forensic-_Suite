@@ -32,7 +32,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.applications import Starlette
 
 from app import __version__
-from app.config import ALLOWED_ORIGINS, Settings
+from app.backup_reader import BackupReader, BackupReaderError, list_mvt_results, read_mvt_module
+from app.config import ALLOWED_ORIGINS, Settings, default_reports_dir
 from app.device_scanner import DeviceScanner, DeviceScannerError
 from app.cleanup import disk_encryption_status, list_targets, secure_delete
 from app.deep_extraction import DeepExtraction, disk_requirements
@@ -262,25 +263,41 @@ def create_app(settings: Settings) -> FastAPI:
     async def get_scan(scan_id: str) -> ScanReport:
         return _load_report(scan_id)
 
+    exported_dirs: set[Path] = set()
+
+    @app.get("/api/export/default-dir", dependencies=auth)
+    async def export_default_dir() -> dict:
+        return {"directory": str(default_reports_dir())}
+
     @app.post("/api/scans/{scan_id}/export", dependencies=auth)
     async def export_scan(scan_id: str, body: ExportRequest) -> dict:
         report = _load_report(scan_id)
         if report.status == "running":
             raise HTTPException(409, "El análisis aún no ha terminado")
+        out_root = Path(body.directory).expanduser() if body.directory else default_reports_dir()
+        if not out_root.is_absolute():
+            raise HTTPException(400, "La carpeta de destino debe ser una ruta absoluta")
+        try:
+            out_root.mkdir(parents=True, exist_ok=True)
+            probe = out_root / ".escritura_prueba"
+            probe.write_text("ok")
+            probe.unlink()
+        except OSError as exc:
+            raise HTTPException(400, f"No se puede escribir en esa carpeta: {exc}")
         result = await asyncio.to_thread(
-            export_report, report, settings.work_dir / "exports",
-            body.examiner, body.case_number, body.notes,
+            export_report, report, out_root, body.examiner, body.case_number, body.notes,
         )
+        exported_dirs.add(Path(result["directory"]).resolve())
         log.info("Informe exportado: %s", result["directory"])
         return result
 
     @app.post("/api/reveal", dependencies=auth)
     async def reveal(body: RevealRequest) -> dict:
-        """Muestra un fichero o carpeta de la carpeta de trabajo en Finder / Explorador / gestor de archivos."""
+        """Muestra un fichero o carpeta de trabajo o de informes exportados en el gestor de archivos."""
         target = Path(body.path).resolve()
-        root = settings.work_dir.resolve()
-        if root not in (target, *target.parents) or not target.exists():
-            raise HTTPException(400, "Ruta fuera de la carpeta de trabajo")
+        roots = [settings.work_dir.resolve(), *exported_dirs]
+        if not target.exists() or not any(root in (target, *target.parents) for root in roots):
+            raise HTTPException(400, "Ruta fuera de las carpetas de la aplicación")
         if sys.platform == "darwin":
             cmd = ["open", "-R", str(target)]
         elif sys.platform == "win32":
@@ -289,6 +306,55 @@ def create_app(settings: Settings) -> FastAPI:
             cmd = ["xdg-open", str(target if target.is_dir() else target.parent)]
         await asyncio.to_thread(subprocess.Popen, cmd)
         return {"ok": True}
+
+    # ------------------------------------------------- explorador de la copia
+    def _reader(scan_id: str) -> tuple[BackupReader, Path]:
+        if scan_id in deep_jobs:
+            raise HTTPException(409, "La extracción sigue en curso")
+        report = _load_report(scan_id)
+        if report.kind != "deep" or not report.output_dir:
+            raise HTTPException(400, "Solo las extracciones profundas tienen copia que explorar")
+        root = Path(report.output_dir)
+        try:
+            return BackupReader(root / "decrypted"), root / "mvt_results"
+        except BackupReaderError as exc:
+            raise HTTPException(404, str(exc))
+
+    def _explore(fn, *args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except BackupReaderError as exc:
+            raise HTTPException(400, str(exc))
+
+    @app.get("/api/scans/{scan_id}/explore/summary", dependencies=auth)
+    async def explore_summary(scan_id: str) -> dict:
+        reader, results = _reader(scan_id)
+        return await asyncio.to_thread(lambda: {
+            "stats": reader.stats(), "domains": reader.domains(), "quick": reader.quick_views(),
+            "mvt": list_mvt_results(results) if results.is_dir() else [],
+        })
+
+    @app.get("/api/scans/{scan_id}/explore/files", dependencies=auth)
+    async def explore_files(scan_id: str, domain: str | None = None, q: str | None = None,
+                            offset: int = 0, limit: int = 200) -> dict:
+        reader, _ = _reader(scan_id)
+        return await asyncio.to_thread(_explore, reader.files, domain, q, offset, limit)
+
+    @app.get("/api/scans/{scan_id}/explore/file", dependencies=auth)
+    async def explore_file(scan_id: str, file_id: str | None = None, root_file: str | None = None) -> dict:
+        reader, _ = _reader(scan_id)
+        return await asyncio.to_thread(_explore, reader.info, file_id, root_file)
+
+    @app.get("/api/scans/{scan_id}/explore/table", dependencies=auth)
+    async def explore_table(scan_id: str, name: str, file_id: str | None = None, root_file: str | None = None,
+                            offset: int = 0, limit: int = 100) -> dict:
+        reader, _ = _reader(scan_id)
+        return await asyncio.to_thread(_explore, reader.sqlite_rows, file_id, name, offset, limit, root_file)
+
+    @app.get("/api/scans/{scan_id}/explore/mvt/{module}", dependencies=auth)
+    async def explore_mvt(scan_id: str, module: str, offset: int = 0, limit: int = 100) -> dict:
+        _, results = _reader(scan_id)
+        return await asyncio.to_thread(_explore, read_mvt_module, results, module, offset, limit)
 
     # ---------------------------------------------------------- limpieza segura
     cleanup_task: dict[str, asyncio.Task] = {}

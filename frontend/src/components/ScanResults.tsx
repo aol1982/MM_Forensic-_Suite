@@ -62,16 +62,17 @@ function FindingCard({ f }: { f: Finding }) {
   );
 }
 
-type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules";
+type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs";
 
 interface Props {
   report: ScanReport;
   onRescan: () => void;
   onExport: () => void;
   onCleanup?: () => void;
+  onExplore?: () => void;
 }
 
-export function ScanResults({ report, onRescan, onExport, onCleanup }: Props) {
+export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }: Props) {
   const [tab, setTab] = useState<Tab>("findings");
   const [appFilter, setAppFilter] = useState<"user" | "all">("user");
   const v = report.status === "failed" ? null : VERDICT[report.verdict];
@@ -91,6 +92,9 @@ export function ScanResults({ report, onRescan, onExport, onCleanup }: Props) {
     ? [
         { id: "findings", label: "Hallazgos", count: report.findings.length },
         { id: "modules", label: "Módulos mvt", count: report.mvt_modules.length },
+        { id: "iocs", label: "Indicadores usados", count: report.ioc_sources.length },
+        { id: "apps", label: "Aplicaciones", count: report.apps.filter((a) => a.origin !== "system").length },
+        { id: "profiles", label: "Perfiles", count: report.profiles.length },
       ]
     : [
         { id: "findings", label: "Hallazgos", count: report.findings.length },
@@ -110,6 +114,11 @@ export function ScanResults({ report, onRescan, onExport, onCleanup }: Props) {
           <button className="btn-ghost !py-1 !text-xs" onClick={onRescan}>
             Repetir
           </button>
+          {report.kind === "deep" && onExplore && (
+            <button className="btn-ghost !py-1 !text-xs" onClick={onExplore}>
+              Explorar copia
+            </button>
+          )}
           {report.kind === "deep" && onCleanup && (
             <button className="btn-ghost !py-1 !text-xs" onClick={onCleanup}>
               Limpieza segura
@@ -268,6 +277,30 @@ export function ScanResults({ report, onRescan, onExport, onCleanup }: Props) {
             ))}
           </div>
         )}
+
+        {tab === "iocs" &&
+          (report.ioc_sources.length === 0 ? (
+            <p className="text-sm text-slate-400">No se pudo documentar qué indicadores se usaron.</p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs text-slate-400">
+                {report.ioc_status}
+                {report.ioc_update ? ` · ${report.ioc_update}` : ""}
+              </p>
+              {report.ioc_sources.map((s) => (
+                <div key={s.sha256 || s.name} className="rounded-lg border border-ink-700/60 bg-ink-850/60 px-4 py-3">
+                  <p className="text-sm text-white">
+                    {s.name} <span className="font-mono text-xs text-slate-500">· {s.indicators.toLocaleString()} indicadores · {s.modified.slice(0, 10)}</span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {Object.entries(s.types).map(([k, v]) => `${k}: ${v.toLocaleString()}`).join(" · ") || "—"}
+                  </p>
+                  {s.campaigns.length > 0 && <p className="mt-1 text-xs text-slate-500">Campañas / familias: {s.campaigns.join(", ")}</p>}
+                  <p className="selectable mt-1 break-all font-mono text-[10px] text-slate-600">SHA-256 {s.sha256}</p>
+                </div>
+              ))}
+            </div>
+          ))}
 
         {report.notes.length > 0 && (
           <div className="rounded-lg border border-caution/40 bg-caution/10 p-3 text-sm text-caution">

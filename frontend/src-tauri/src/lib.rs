@@ -136,6 +136,7 @@ fn stop_engine(app: &AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(EngineState::default())
         .invoke_handler(tauri::generate_handler![engine_status, restart_engine])
         .setup(|app| {

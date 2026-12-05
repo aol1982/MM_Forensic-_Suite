@@ -328,7 +328,10 @@ export function useEngine() {
   );
 
   const exportReport = useCallback(
-    async (scanId: string, meta: { examiner?: string; case_number?: string; notes?: string }) => {
+    async (
+      scanId: string,
+      meta: { directory?: string; examiner?: string; case_number?: string; notes?: string },
+    ) => {
       if (!client.current) throw new Error("Motor no disponible");
       const r = await client.current.post<ExportResult>(`/api/scans/${scanId}/export`, meta);
       log("success", `Informe exportado en ${r.directory}`, "informe");
@@ -336,6 +339,17 @@ export function useEngine() {
     },
     [log],
   );
+
+  const getExportDir = useCallback(async () => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return (await client.current.get<{ directory: string }>("/api/export/default-dir")).directory;
+  }, []);
+
+  /** Consultas de solo lectura del explorador de la copia descifrada. */
+  const explorerGet = useCallback(async <T,>(path: string) => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.get<T>(path);
+  }, []);
 
   const reveal = useCallback(async (path: string) => {
     await client.current?.post("/api/reveal", { path });
@@ -395,6 +409,8 @@ export function useEngine() {
     startQuickScan,
     getBackupEncryption,
     exportReport,
+    getExportDir,
+    explorerGet,
     reveal,
     getCleanup,
     startCleanup,

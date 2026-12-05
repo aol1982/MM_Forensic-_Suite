@@ -84,7 +84,7 @@ class Finding(BaseModel):
     severity: Severity
     category: Literal[
         "apps", "profiles", "mdm", "certificates", "crashes", "shutdown", "iocs",
-        "backup", "mvt", "sysdiagnose",
+        "backup", "mvt", "sysdiagnose", "integrity", "permissions",
     ]
     title: str
     detail: str
@@ -125,6 +125,18 @@ class StepStatus(BaseModel):
     detail: str = ""
 
 
+class IocSource(BaseModel):
+    """Paquete STIX2 de indicadores contra el que se comparó el análisis."""
+    name: str
+    path: str = ""
+    sha256: str = ""
+    size: int = 0
+    modified: str = ""
+    indicators: int = 0
+    types: dict[str, int] = Field(default_factory=dict)
+    campaigns: list[str] = Field(default_factory=list)
+
+
 class ScanReport(BaseModel):
     scan_id: str
     kind: Literal["quick", "deep"] = "quick"
@@ -135,6 +147,8 @@ class ScanReport(BaseModel):
     status: Literal["running", "finished", "failed"] = "running"
     error: str | None = None
     ioc_status: str = ""
+    ioc_sources: list[IocSource] = Field(default_factory=list)
+    ioc_update: str = ""
     steps: list[StepStatus] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     apps: list[AppRecord] = Field(default_factory=list)
@@ -176,6 +190,7 @@ class BackupEncryptionStatus(BaseModel):
 
 
 class ExportRequest(BaseModel):
+    directory: str | None = Field(default=None, description="Carpeta de destino (por defecto, Documentos)")
     examiner: str | None = None
     case_number: str | None = None
     notes: str | None = None

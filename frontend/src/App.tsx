@@ -9,6 +9,7 @@ import { EmptyState } from "./components/EmptyState";
 import { ScanProgressPanel } from "./components/ScanProgressPanel";
 import { ScanResults } from "./components/ScanResults";
 import { DeepExtractionDialog } from "./components/DeepExtractionDialog";
+import { ExplorerDialog } from "./components/ExplorerDialog";
 import { ExportDialog } from "./components/ExportDialog";
 import { CleanupDialog } from "./components/CleanupDialog";
 
@@ -17,6 +18,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [deepDialog, setDeepDialog] = useState(false);
   const [exportDialog, setExportDialog] = useState(false);
+  const [explorer, setExplorer] = useState(false);
   const [cleanupDialog, setCleanupDialog] = useState(false);
 
   // Selecciona automáticamente el primer equipo conectado y limpia al desconectar.
@@ -64,9 +66,14 @@ export default function App() {
         <ExportDialog
           report={report}
           exportReport={engine.exportReport}
+          getExportDir={engine.getExportDir}
           reveal={engine.reveal}
           onClose={() => setExportDialog(false)}
         />
+      )}
+
+      {explorer && report && (
+        <ExplorerDialog report={report} get={engine.explorerGet} reveal={engine.reveal} onClose={() => setExplorer(false)} />
       )}
 
       {cleanupDialog && (
@@ -133,6 +140,7 @@ export default function App() {
                     report={report}
                     onExport={() => setExportDialog(true)}
                     onCleanup={() => setCleanupDialog(true)}
+                    onExplore={() => setExplorer(true)}
                     onRescan={() =>
                       report.kind === "deep" ? setDeepDialog(true) : engine.startQuickScan(report.udid)
                     }

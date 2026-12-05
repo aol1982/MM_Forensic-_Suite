@@ -18,6 +18,8 @@ class IocChecker:
         self.loaded = False
         self.count = 0
         self.status = "Indicadores no cargados"
+        self.update_note = ""
+        self.sources: list = []
 
     def load(self, update: bool = True) -> None:
         try:
@@ -32,9 +34,13 @@ class IocChecker:
                 from mvt.common.updates import IndicatorsUpdates
 
                 IndicatorsUpdates().update()
+                self.update_note = "Indicadores actualizados desde el repositorio público de mvt"
                 log.info("Indicadores IoC actualizados")
             except Exception as exc:
+                self.update_note = f"No se pudo actualizar; se usaron los indicadores locales ({exc})"
                 log.warning("No se pudieron actualizar los IoC (se usan los locales): %s", exc)
+        else:
+            self.update_note = "Sin actualización (se usaron los indicadores locales)"
 
         try:
             indicators = Indicators(log=logging.getLogger("engine.mvt"))
@@ -44,6 +50,12 @@ class IocChecker:
             log.warning(self.status)
             return
 
+        try:
+            from .ioc_sources import scan_sources
+
+            self.sources = scan_sources()
+        except Exception as exc:  # el inventario no debe impedir el análisis
+            log.warning("No se pudo inventariar los indicadores: %s", exc)
         self._indicators = indicators
         self.count = int(getattr(indicators, "total_ioc_count", 0) or 0)
         self.loaded = True

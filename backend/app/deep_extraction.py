@@ -28,25 +28,31 @@ import uuid
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from .advanced import analyze_backup
+from .ioc_sources import scan_sources, summarize
 from .iocs import IocChecker
 from .models import DeviceInfo, Finding, ScanReport, StepStatus
-from .quick_scan import _now, analyze_shutdown
+from .quick_scan import _now, analyze_apps, analyze_crashes, analyze_profiles, analyze_shutdown
 
 log = logging.getLogger("engine.deep")
 
 ProgressCallback = Callable[[ScanReport, int, str], Awaitable[None]]
 
 STEPS = [
+    ("iocs", "Indicadores de compromiso"),
     ("prepare", "Preparar cifrado"),
     ("backup", "Copia de seguridad cifrada"),
     ("restore", "Restaurar configuración"),
     ("decrypt", "Descifrar copia"),
     ("mvt", "Análisis mvt-ios"),
+    ("device", "Apps, perfiles y registros del equipo"),
+    ("analysis", "Análisis adicional de la copia"),
     ("sysdiagnose", "Sysdiagnose y shutdown.log"),
 ]
 
 # Peso de cada paso en la barra de progreso global (suma 100).
-WEIGHTS = {"prepare": 3, "backup": 50, "restore": 2, "decrypt": 10, "mvt": 25, "sysdiagnose": 10}
+WEIGHTS = {"iocs": 2, "prepare": 3, "backup": 45, "restore": 2, "decrypt": 10, "mvt": 18,
+           "device": 6, "analysis": 5, "sysdiagnose": 9}
 SYSDIAGNOSE_TIMEOUT = 15 * 60
 MVT_MODULE_RE = re.compile(r"Running module", re.I)
 MVT_ALERTS_RE = re.compile(r"MVT produced (\d+) (CRITICAL|HIGH|MEDIUM|LOW) alerts?", re.I)
@@ -145,6 +151,7 @@ class DeepExtraction:
         self._last_emit = 0.0
         self._max_pct = 0
         self._mvt_alerts: dict[str, int] = {}
+        self._mvt_ioc_lines: list[str] = []
         self.size_settle_seconds = 5.0
 
     # ---------------------------------------------------------- utilidades
@@ -211,6 +218,9 @@ class DeepExtraction:
             backup_dir = self.root / "backup"
             decrypted_dir = self.root / "decrypted"
             results_dir = self.root / "mvt_results"
+
+            # 0. Indicadores de compromiso -----------------------------------
+            await self._iocs_step(await self._begin("iocs", "Cargando y actualizando indicadores de compromiso…"))
 
             async with self.services_factory(r.udid) as svc:
                 # 1. Preparar cifrado ------------------------------------------
@@ -320,7 +330,16 @@ class DeepExtraction:
                 st.status = "done" if code == 0 else "error"
                 st.detail = f"{len(modules)} módulos" + ("" if code == 0 else f" (mvt terminó con código {code})")
 
-                # 6. Sysdiagnose -----------------------------------------------
+                if self._mvt_ioc_lines:
+                    r.notes.append("mvt informó sobre los indicadores: " + " | ".join(self._mvt_ioc_lines))
+
+                # 6. Apps, perfiles y registros del equipo ----------------------
+                await self._device_step(svc)
+
+                # 7. Análisis adicional de la copia -----------------------------
+                await self._analysis_step(decrypted_dir, results_dir)
+
+                # 8. Sysdiagnose -----------------------------------------------
                 await self._sysdiagnose_step(svc, sysdiag_baseline)
 
             r.status = "finished"
@@ -345,6 +364,87 @@ class DeepExtraction:
         await progress(r, 100, "Extracción completada" if r.status == "finished" else "Extracción con errores")
         return r
 
+    async def _iocs_step(self, st: StepStatus) -> None:
+        """Carga (y actualiza) los indicadores y deja constancia de cuáles se usaron."""
+        r = self.report
+        try:
+            await asyncio.to_thread(self.iocs.load, True)
+        except Exception as exc:
+            log.warning("No se pudieron cargar los indicadores: %s", exc)
+        sources = list(getattr(self.iocs, "sources", None) or [])
+        if not sources:
+            sources = await asyncio.to_thread(scan_sources)
+        r.ioc_sources = sources
+        r.ioc_status = summarize(sources)
+        r.ioc_update = getattr(self.iocs, "update_note", "") or ""
+        st.detail = r.ioc_status
+        if not sources:
+            st.status = "error"
+            r.findings.append(Finding(
+                severity="warning", category="iocs", title="Sin indicadores de compromiso disponibles",
+                detail="No se encontraron ficheros de indicadores en este equipo. Sin ellos el análisis de mvt "
+                       "no puede detectar amenazas conocidas. Conecta el equipo a internet y repite la extracción.",
+            ))
+            return
+        st.status = "done"
+        if r.ioc_update.startswith("No se pudo"):
+            r.findings.append(Finding(
+                severity="info", category="iocs", title="Indicadores no actualizados",
+                detail=f"{r.ioc_update}. Última fecha de los ficheros locales: "
+                       f"{max(s.modified for s in sources)[:10]}.",
+            ))
+
+    async def _device_step(self, svc: Any) -> None:
+        """Mismas comprobaciones del escaneo rápido, integradas en la extracción profunda."""
+        r = self.report
+        st = await self._begin("device", "Revisando apps, perfiles y registros del equipo…")
+        done, failed = [], []
+
+        try:
+            r.apps, found = analyze_apps(await svc.installed_apps(), self.iocs)
+            r.findings += found
+            done.append(f"{len(r.apps)} apps")
+        except Exception as exc:
+            failed.append("apps")
+            log.warning("No se pudieron revisar las apps: %s", exc)
+
+        try:
+            profiles = await svc.profiles()
+            try:
+                cloud = await svc.cloud_configuration()
+            except Exception:
+                cloud = {}
+            r.profiles, found = analyze_profiles(profiles, cloud, self.iocs)
+            r.findings += found
+            done.append(f"{len(r.profiles)} perfiles")
+        except Exception as exc:
+            failed.append("perfiles")
+            log.warning("No se pudieron revisar los perfiles: %s", exc)
+
+        try:
+            r.crashes, found = analyze_crashes(await svc.crash_entries(), self.iocs)
+            r.findings += found
+            done.append(f"{len(r.crashes)} informes de fallos")
+        except Exception as exc:
+            failed.append("registros de fallos")
+            log.warning("No se pudieron revisar los registros de fallos: %s", exc)
+
+        if failed and not done:
+            st.status, st.detail = "error", "No se pudo leer: " + ", ".join(failed)
+        else:
+            st.status = "done"
+            st.detail = ", ".join(done) + (f" (sin acceso a: {', '.join(failed)})" if failed else "")
+
+    async def _analysis_step(self, decrypted_dir: Path, results_dir: Path) -> None:
+        st = await self._begin("analysis", "Buscando rastros de jailbreak y permisos inusuales…")
+        try:
+            found = await asyncio.to_thread(analyze_backup, decrypted_dir, results_dir)
+            self.report.findings += found
+            st.status, st.detail = "done", f"{len(found)} comprobaciones"
+        except Exception as exc:
+            st.status, st.detail = "error", str(exc)
+            log.warning("El análisis adicional falló: %s", exc)
+
     async def _safe_crash_entries(self, svc: Any, flush: bool = False) -> list[dict]:
         try:
             return await svc.crash_entries(flush=flush)
@@ -368,6 +468,8 @@ class DeepExtraction:
                 log.warning("mvt: %s", line[-300:])
             return
 
+        if step_id == "mvt" and re.search(r"indicators?", line, re.I) and len(self._mvt_ioc_lines) < 6:
+            self._mvt_ioc_lines.append(re.sub(r"\s+", " ", line)[-160:])
         m = MVT_ALERTS_RE.search(line)
         if m:
             self._mvt_alerts[m.group(2).upper()] = int(m.group(1))

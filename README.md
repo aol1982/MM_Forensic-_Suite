@@ -165,6 +165,13 @@ sha256sum -c informe_<scan_id>.sha256                                       # Li
 - **Modo de Aislamiento**: Apple no documenta la clave de lockdown. `LOCKDOWN_MODE_PROBES` en `device_scanner.py` prueba las candidatas conocidas y, si ninguna responde, la interfaz muestra «No determinado».
 - La API de `pymobiledevice3` cambia entre versiones mayores; `_call()` acepta funciones síncronas y asíncronas, pero conviene fijar la versión probada en `requirements.txt`.
 
+## Verificación profunda, informes y explorador
+
+- **Indicadores usados:** el informe (PDF y JSON) lista cada fichero STIX2 de indicadores con su número de indicadores, tipos, campañas, fecha y SHA-256, y si se pudieron actualizar.
+- **Análisis adicional** de la copia descifrada, además de los 13+ módulos de mvt: rastros de jailbreak o de TrollStore, permisos de privacidad poco habituales o sensibles concedidos a apps de terceros, y las comprobaciones de apps, perfiles y registros del equipo. Son heurísticas: una advertencia pide revisión manual, no confirma un compromiso.
+- **Dónde se guardan los informes:** por defecto en `Documentos/iOS Info Extrac/Informes/<ID>`; al exportar se puede elegir otra carpeta.
+- **Explorador de la copia (solo lectura):** vistas rápidas (mensajes, contactos, llamadas, Safari, Wi-Fi…), búsqueda de archivos por dominio, tablas de cualquier base SQLite, plist y resultados de mvt. Contiene datos personales: usa la Limpieza segura al terminar.
+
 ## Autoría y términos de uso
 
 © 2026 **Alfredo Molina**. Todos los derechos reservados. El uso de la aplicación queda bajo la responsabilidad del usuario, que debe contar con la autorización del propietario del dispositivo y cumplir la normativa aplicable. Consulta los términos completos en [LICENSE](LICENSE).
