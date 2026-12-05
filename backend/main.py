@@ -6,6 +6,7 @@ Uso:
     python main.py --parent-watch      # termina si la interfaz se cierra (lo usa Tauri)
     python main.py --tunneld           # modo auxiliar elevado para iOS 17+
     python main.py --mvt-ios ARGS...   # ejecuta mvt-ios (lo usa la extracción profunda)
+    python main.py --selfcheck         # comprueba que todas las dependencias cargan
 
 Al arrancar imprime en stdout una única línea que la interfaz lee:
     FORENSIC_ENGINE_READY {"port": 51234, "token": "...", "version": "0.1.0"}
@@ -435,8 +436,37 @@ def run_mvt_ios(args: list[str]) -> None:
     cli()
 
 
+def selfcheck() -> int:
+    """Importa las dependencias críticas; sirve para validar el binario empaquetado."""
+    import importlib
+
+    modules = [
+        "cryptography.hazmat.bindings._rust",
+        "pymobiledevice3.usbmux",
+        "pymobiledevice3.lockdown",
+        "pymobiledevice3.services.installation_proxy",
+        "pymobiledevice3.services.mobilebackup2",
+        "mvt.ios.cli",
+        "reportlab.platypus",
+        "app.device_scanner",
+        "app.deep_extraction",
+        "app.reporting",
+    ]
+    failed = 0
+    for name in modules:
+        try:
+            importlib.import_module(name)
+            print(f"ok      {name}")
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print(f"FALLO   {name}: {exc}")
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--selfcheck"]:
+        sys.exit(selfcheck())
     if argv[:1] == ["--mvt-ios"]:
         run_mvt_ios(argv[1:])
         return
