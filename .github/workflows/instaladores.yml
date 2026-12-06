@@ -63,7 +63,12 @@ jobs:
           cargo build --release --manifest-path examples/Cargo.toml -p unifiedlog_iterator
           triple=$(rustc -vV | sed -n 's/^host: //p')
           ext=""; if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
-          bin=$(ls examples/target/release/unifiedlog_iterator$ext target/release/unifiedlog_iterator$ext 2>/dev/null | head -1)
+          bin=""
+          for c in examples/target/release/unifiedlog_iterator$ext target/release/unifiedlog_iterator$ext; do
+            if [ -f "$c" ]; then bin="$c"; break; fi
+          done
+          if [ -z "$bin" ]; then echo "No se encontró unifiedlog_iterator compilado"; find . -name "unifiedlog_iterator*" -type f; exit 1; fi
+          "$bin" --help | head -5
           mkdir -p ../frontend/src-tauri/binaries
           cp "$bin" "../frontend/src-tauri/binaries/unifiedlog_iterator-$triple$ext"
           ls -la ../frontend/src-tauri/binaries
