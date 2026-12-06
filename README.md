@@ -108,4 +108,4 @@ Se generan en GitHub Actions (`.github/workflows/instaladores.yml`) para macOS A
 
 ## Autoría, términos de uso y terceros
 
-© 2026 **Ing. Octavio Alfredo Montes Molina**, Forensic & Tech Consulting. Términos en [LICENSE](LICENSE). Los componentes de terceros conservan sus propias licencias: [docs/AVISO_TERCEROS.md](docs/AVISO_TERCEROS.md).
+© 2026 **Alfredo Molina**, MM Consulting. Términos en [LICENSE](LICENSE). Los componentes de terceros conservan sus propias licencias: [docs/AVISO_TERCEROS.md](docs/AVISO_TERCEROS.md).
