@@ -1,4 +1,4 @@
-# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.
+# ForenseApple — Copyright © 2026 MM Consulting. Todos los derechos reservados.
 # Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
 """Puente con el flujo de dictámenes de n8n.
 
@@ -515,7 +515,7 @@ def generar_docx(respuesta, destino, plantilla=PLANTILLA, folios=None, base=None
     vals = {"{DIA}": por.get("dia", str(l.day)), "{MES}": por.get("mes", MESES[l.month - 1]),
             "{ANIO}": por.get("anio", str(l.year)), "{DESTINATARIO}": por.get("destinatario", "[COMPLETAR]"),
             "{REFERENCIA}": por.get("referencia", ""), "{CALIDAD}": por.get("calidad", " Privado"),
-            "{PERITO}": por.get("perito", "Octavio Alfredo Montes Molina"), "{FOLIOS}": str(folios or "[COMPLETAR]"),
+            "{PERITO}": por.get("perito") or "[COMPLETAR]", "{FOLIOS}": str(folios or "[COMPLETAR]"),
             "{IMPRESO}": l.strftime("%d/%m/%Y")}
     partes = [doc.element.body]
     for s in doc.sections:
@@ -573,7 +573,7 @@ def generar_docx(respuesta, destino, plantilla=PLANTILLA, folios=None, base=None
         else:
             _formato(par, A.JUSTIFY, despues=4); _texto(par, x, 10)
     doc.core_properties.title = "Dictamen pericial informático" if respuesta.get("tipo") != "informe" else "Informe técnico pericial"
-    doc.core_properties.author = por.get("perito", "Octavio Alfredo Montes Molina")
+    doc.core_properties.author = por.get("perito") or "[COMPLETAR]"
     doc.core_properties.comments = f"Generado con {NOMBRE} {__version__} y el flujo de dictámenes · paquete SHA-256 {respuesta.get('sha256_verificado', '')}"
     doc.save(str(destino))
     return destino

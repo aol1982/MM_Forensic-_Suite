@@ -26,7 +26,7 @@ export function Header({ phase, host, onCleanup, cleanupRunning }: Props) {
         </div>
         <div>
           <h1 className="text-[15px] font-semibold tracking-tight text-white">MM Forensic Suite</h1>
-          <p className="font-mono text-[11px] text-slate-500">Forensic &amp; Tech Consulting · Extracción y análisis forense · iPhone / iPad</p>
+          <p className="font-mono text-[11px] text-slate-500">MM Consulting · Extracción y análisis forense · iPhone / iPad</p>
         </div>
       </div>
 

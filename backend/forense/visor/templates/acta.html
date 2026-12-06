@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. -->
+<!-- ForenseApple — Copyright © 2026 MM Consulting. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. -->
 <html lang="es"><head><meta charset="utf-8"><title>Acta de extracción · Caso {{ caso.numero }}</title>
 <style>
 body{font:11pt/1.5 Georgia,"Times New Roman",serif;color:#111;max-width:860px;margin:24px auto;padding:0 18px}
@@ -11,7 +11,7 @@ th{background:#eef1f6}.h{font-family:Menlo,monospace;font-size:8pt;word-break:br
 @media print{.boton{display:none}}
 </style></head><body>
 <button class="boton" onclick="print()">Imprimir / PDF</button>
-<div style="text-align:center"><img src="{{ url_for('static', filename='logo.png') }}" alt="Forensic & Tech Consulting" style="height:90px"></div>
+<div style="text-align:center"><img src="{{ url_for('static', filename='logo.png') }}" alt="MM Consulting" style="height:90px"></div>
 <h1>ACTA DE EXTRACCIÓN FORENSE DE DISPOSITIVO MÓVIL</h1>
 <p class="c">Caso {{ caso.numero }}</p>
 <p>El suscrito, <b>{{ caso.perito }}</b>, hace constar que, con la autorización de <b>{{ caso.titular }}</b>

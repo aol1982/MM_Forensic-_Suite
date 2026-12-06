@@ -206,7 +206,7 @@ export default function App() {
 
           <LiveLog logs={engine.logs} onClear={engine.clearLogs} />
           <p className="pb-2 text-center font-mono text-[11px] text-slate-600">
-            MM Forensic Suite · © 2026 Ing. Octavio Alfredo Montes Molina · Forensic &amp; Tech Consulting · Uso exclusivo con autorización del titular
+            MM Forensic Suite · © 2026 MM Consulting · Uso exclusivo con autorización del titular
           </p>
         </div>
       </main>

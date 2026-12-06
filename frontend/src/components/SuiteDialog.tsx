@@ -9,7 +9,14 @@ import type {
 } from "../types";
 import { formatBytes } from "../lib/format";
 
-const PERITO = "Ing. Octavio Alfredo Montes Molina";
+const PERITO_KEY = "mmfs.perito";
+function savedExaminer(): string {
+  try {
+    return localStorage.getItem(PERITO_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
 const STORAGE_KEY = "mmfs.ultimoCaso";
 
 interface Props {
@@ -35,7 +42,7 @@ export function SuiteDialog({ device, mode, loadModules, loadCase, loadEncryptio
   const [info, setInfo] = useState<SuiteCaseInfo | null>(null);
   const [caseNumber, setCaseNumber] = useState("");
   const [owner, setOwner] = useState("");
-  const [examiner, setExaminer] = useState(PERITO);
+  const [examiner, setExaminer] = useState(savedExaminer);
   const [authorization, setAuthorization] = useState("Autorización expresa del titular");
   const [label, setLabel] = useState(device?.device_name ? sanitize(device.device_name) : "");
   const [password, setPassword] = useState("");
@@ -77,7 +84,7 @@ export function SuiteDialog({ device, mode, loadModules, loadCase, loadEncryptio
           if (i.exists) {
             setCaseNumber(i.case_number ?? "");
             setOwner(i.owner ?? "");
-            setExaminer(i.examiner ?? PERITO);
+            setExaminer(i.examiner ?? savedExaminer());
             setAuthorization(i.authorization ?? "");
             const names = Object.keys(i.devices ?? {});
             if (!device && names.length && !names.includes(label)) setLabel(names[0]);
@@ -129,6 +136,7 @@ export function SuiteDialog({ device, mode, loadModules, loadCase, loadEncryptio
     setError(null);
     try {
       localStorage.setItem(STORAGE_KEY, caseDir.trim());
+      if (examiner.trim()) localStorage.setItem(PERITO_KEY, examiner.trim());
     } catch {
       /* sin almacenamiento local */
     }
@@ -136,7 +144,7 @@ export function SuiteDialog({ device, mode, loadModules, loadCase, loadEncryptio
       modules: [...selected],
       case_dir: caseDir.trim(),
       case_number: caseNumber.trim(),
-      examiner: examiner.trim() || PERITO,
+      examiner: examiner.trim(),
       owner: owner.trim(),
       authorization: authorization.trim(),
       description: "",

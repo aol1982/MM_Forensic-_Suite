@@ -1,4 +1,4 @@
-# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.
+# ForenseApple — Copyright © 2026 MM Consulting. Todos los derechos reservados.
 # Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
 """Recorre todas las páginas del visor sobre un caso y marca algunos hallazgos de prueba.
 

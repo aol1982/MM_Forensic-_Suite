@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. -->
+<!-- ForenseApple — Copyright © 2026 MM Consulting. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. -->
 <html lang="es"><head><meta charset="utf-8"><title>Informe de hallazgos · Caso {{ caso.numero }}</title>
 <style>
 body{font:11pt/1.45 Georgia,"Times New Roman",serif;color:#111;max-width:900px;margin:24px auto;padding:0 18px}
@@ -11,7 +11,7 @@ img{max-width:220px;max-height:220px}.c{word-break:break-word}.pre{white-space:p
 @media print{.boton{display:none}body{margin:0}}
 </style></head><body>
 <button class="boton" onclick="print()">Imprimir / PDF</button>
-<div style="text-align:center"><img src="{{ url_for('static', filename='logo.png') }}" alt="Forensic & Tech Consulting" style="height:90px"></div>
+<div style="text-align:center"><img src="{{ url_for('static', filename='logo.png') }}" alt="MM Consulting" style="height:90px"></div>
 <h1>Informe de hallazgos</h1>
 <div class="s">Caso {{ caso.numero }} · Perito: {{ caso.perito }} · Generado el {{ generado }} (UTC-6) con {{ caso.herramienta }}</div>
 

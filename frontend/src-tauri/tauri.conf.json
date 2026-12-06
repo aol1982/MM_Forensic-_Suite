@@ -30,8 +30,8 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
-    "publisher": "Forensic and Tech Consulting",
-    "copyright": "Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.",
+    "publisher": "MM Consulting",
+    "copyright": "Copyright © 2026 MM Consulting. Todos los derechos reservados.",
     "shortDescription": "Extracción y análisis forense de iPhone y iPad",
     "externalBin": [
       "binaries/forensic-engine",

@@ -2,7 +2,7 @@
 
 Suite de escritorio para **macOS, Windows y Linux** de extracción y análisis forense de **iPhone (iOS)** e **iPad (iPadOS)**. Reúne en una sola aplicación, con una sola interfaz y una sola carpeta de caso, las herramientas propias del perito (antes *iOS Info Extrac* y *ForenseApple*) y las de terceros que se usan en la práctica pericial: MVT de Amnistía Internacional, el kit sysdiagnose del CERT-UE y el lector de registro unificado de Mandiant.
 
-Autor: **Alfredo Molina** · MM Consulting.
+Autor: **MM Consulting**.
 
 > Uso exclusivo con **autorización expresa del titular** del equipo. La suite no evade códigos de bloqueo ni mecanismos de seguridad: el equipo se desbloquea con el código que proporciona su titular.
 
@@ -108,4 +108,4 @@ Se generan en GitHub Actions (`.github/workflows/instaladores.yml`) para macOS A
 
 ## Autoría, términos de uso y terceros
 
-© 2026 **Alfredo Molina**, MM Consulting. Términos en [LICENSE](LICENSE). Los componentes de terceros conservan sus propias licencias: [docs/AVISO_TERCEROS.md](docs/AVISO_TERCEROS.md).
+© 2026 **MM Consulting**. Términos en [LICENSE](LICENSE). Los componentes de terceros conservan sus propias licencias: [docs/AVISO_TERCEROS.md](docs/AVISO_TERCEROS.md).

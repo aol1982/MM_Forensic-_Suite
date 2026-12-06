@@ -1,4 +1,4 @@
-# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.
+# ForenseApple — Copyright © 2026 MM Consulting. Todos los derechos reservados.
 # Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
 """Genera una copia de seguridad de iPhone SIMULADA (sin cifrar) con las bases de datos reales de iOS
 y datos ficticios, para probar ForenseApple sin un equipo conectado.

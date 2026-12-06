@@ -1,4 +1,4 @@
-# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.
+# ForenseApple — Copyright © 2026 MM Consulting. Todos los derechos reservados.
 # Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
 """Agrega a un caso de prueba indicios simulados que normalmente salen del equipo conectado:
 registros de fallos, un sysdiagnose con shutdown.log y una captura de red pcapng con el proceso

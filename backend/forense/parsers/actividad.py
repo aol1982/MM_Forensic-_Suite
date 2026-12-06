@@ -1,4 +1,4 @@
-# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.
+# ForenseApple — Copyright © 2026 MM Consulting. Todos los derechos reservados.
 # Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
 """Rastros de actividad del sistema: registros de fallos (qué procesos corrían y cuándo) y shutdown.log
 del sysdiagnose (procesos que seguían activos en cada reinicio; método publicado por Kaspersky para

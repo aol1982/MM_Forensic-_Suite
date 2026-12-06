@@ -7,7 +7,7 @@ Unificado de Mandiant, kit sysdiagnose del CERT-UE) van incluidos en la suite.
 Todo queda en la carpeta del caso (Indicios intactos, Trabajo, Resultados) y en su bitácora encadenada.
 La contraseña de la copia cifrada nunca se escribe en disco ni en los registros.
 
-Copyright (c) 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.
+Copyright (c) 2026 MM Consulting. Todos los derechos reservados.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ from .quick_scan import QuickScan, _now
 log = logging.getLogger("engine.suite")
 ProgressCallback = Callable[[ScanReport, int, str], Awaitable[None]]
 
-PERITO = "Ing. Octavio Alfredo Montes Molina"
+PERITO = "[COMPLETAR]"  # el nombre del perito lo escribe el usuario en el formulario
 
 # ------------------------------------------------------------------ catálogo de módulos
 # (id, etiqueta, proveedor, descripción, peso en la barra de progreso)

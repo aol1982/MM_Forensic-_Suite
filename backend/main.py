@@ -1,5 +1,5 @@
 """Motor de MM Forensic Suite (sidecar de la interfaz de escritorio).
-Copyright (c) 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.
+Copyright (c) 2026 MM Consulting. Todos los derechos reservados.
 
 Uso:
     python main.py                     # puerto libre, token aleatorio o FE_TOKEN
