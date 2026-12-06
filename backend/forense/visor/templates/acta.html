@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. -->
+<html lang="es"><head><meta charset="utf-8"><title>Acta de extracción · Caso {{ caso.numero }}</title>
+<style>
+body{font:11pt/1.5 Georgia,"Times New Roman",serif;color:#111;max-width:860px;margin:24px auto;padding:0 18px}
+h1{font-size:16pt;text-align:center;margin-bottom:2px}h2{font-size:12pt;margin-top:22px}
+table{width:100%;border-collapse:collapse;font-size:9.5pt;margin:6px 0}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#eef1f6}.h{font-family:Menlo,monospace;font-size:8pt;word-break:break-all}.c{text-align:center}
+.firma{display:flex;justify-content:space-around;margin-top:60px}.firma div{text-align:center;width:40%;border-top:1px solid #000;padding-top:4px}
+.boton{position:fixed;right:18px;top:18px;font:12pt sans-serif;padding:8px 14px;background:#1f6feb;color:#fff;border:0;border-radius:6px}
+@media print{.boton{display:none}}
+</style></head><body>
+<button class="boton" onclick="print()">Imprimir / PDF</button>
+<div style="text-align:center"><img src="{{ url_for('static', filename='logo.png') }}" alt="Forensic & Tech Consulting" style="height:90px"></div>
+<h1>ACTA DE EXTRACCIÓN FORENSE DE DISPOSITIVO MÓVIL</h1>
+<p class="c">Caso {{ caso.numero }}</p>
+<p>El suscrito, <b>{{ caso.perito }}</b>, hace constar que, con la autorización de <b>{{ caso.titular }}</b>
+({{ caso.autorizacion }}), y con el código de desbloqueo proporcionado por el titular, realizó la extracción lógica
+de los equipos que se detallan, sin evadir ningún mecanismo de seguridad, mediante la herramienta {{ caso.herramienta }}.</p>
+
+{% for e in equipos %}{% set d = datos_eq.get(e.id, {}) %}{% set q = d.get('adquisicion', {}) %}
+<h2>Equipo: {{ e.nombre or e.id }}</h2>
+<table>
+<tr><th style="width:30%">Identificador en el caso</th><td>{{ e.id }}</td></tr>
+<tr><th>Modelo</th><td>{{ e.producto or '' }} {{ e.modelo or '' }}</td></tr>
+<tr><th>Versión de iOS</th><td>{{ e.ios or '' }}</td></tr>
+<tr><th>Número de serie</th><td>{{ e.serie or '' }}</td></tr>
+<tr><th>IMEI</th><td>{{ e.imei or '' }}</td></tr>
+<tr><th>Número telefónico</th><td>{{ e.numero or '' }}</td></tr>
+<tr><th>UDID</th><td class="h">{{ e.udid or '' }}</td></tr>
+<tr><th>Inicio / fin (hora local)</th><td>{{ q.get('inicio_local','') }} — {{ q.get('fin_local','') }}</td></tr>
+<tr><th>Procedimientos</th><td>{{ q.get('pasos', [])|join('; ') }}</td></tr>
+{% if q.get('cifrado_activado_por_perito') %}<tr><th>Cifrado de copia</th><td>Activado por el perito para incluir los datos protegidos{% if 'devuelto' in (q.get('pasos', [])|join(' ')) %} y devuelto a su estado original al terminar{% endif %}.</td></tr>{% endif %}
+{% for c in d.get('capturas_red', []) %}<tr><th>Captura de red</th><td>{{ c.archivo }} · {{ c.inicio_local }} – {{ c.fin_local }} · {{ '{:,}'.format(c.bytes) }} bytes<br><span class="h">SHA-256: {{ c.sha256 }}</span></td></tr>{% endfor %}
+{% if d.hashes %}<tr><th>Archivos extraídos</th><td>{{ d.hashes.archivos }} archivos · {{ '{:,}'.format(d.hashes.bytes) }} bytes</td></tr>
+<tr><th>Hash del listado de hashes (hashes.csv)</th><td class="h">SHA-256: {{ d.hashes.hashes_csv_sha256 }}<br>MD5: {{ d.hashes.hashes_csv_md5 }}</td></tr>{% endif %}
+</table>
+{% endfor %}
+
+<h2>Bitácora de actuaciones</h2>
+<table><tr><th style="width:20%">Fecha y hora local</th><th>Actuación</th></tr>
+{% for b in bitacora %}<tr><td>{{ b.local }}</td><td>{{ b.accion }}{% if b.detalle.comando %}<br><span class="h">{{ b.detalle.comando }}</span>{% endif %}</td></tr>{% endfor %}
+</table>
+<p style="font-size:9pt">Cada línea de la bitácora contiene el hash SHA-256 de la anterior; cualquier alteración posterior es detectable.
+El detalle de MD5 y SHA-256 de cada archivo consta en <i>Indicios/&lt;equipo&gt;/hashes.csv</i>.</p>
+<div class="firma"><div>{{ caso.perito }}<br>Perito</div><div>{{ caso.titular }}<br>Titular</div></div>
+<p style="font-size:8pt;color:#555;margin-top:30px;border-top:1px solid #ccc;padding-top:6px">Herramienta: {{ caso.herramienta }} · {{ COPYRIGHT }}</p>
+</body></html>

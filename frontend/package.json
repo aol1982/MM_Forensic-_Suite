@@ -1,9 +1,9 @@
 {
-  "name": "ios-info-extrac",
+  "name": "mm-forensic-suite",
   "private": true,
   "author": "Alfredo Molina",
   "license": "SEE LICENSE IN ../LICENSE",
-  "version": "0.3.1",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

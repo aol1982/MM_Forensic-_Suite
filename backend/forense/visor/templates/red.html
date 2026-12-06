@@ -1,0 +1,48 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}Conexiones de red{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>🛰 Conexiones de red</h1>
+  <a class="btn sec" href="{{ url_for('lista', cat='red') }}">Ver todas en tabla</a></div>
+{{ m.filtros(args, url_for('red')) }}
+
+<div class="tarjetas">
+  <div class="tarjeta"><div class="e">Conexiones capturadas</div><div class="v">{{ resumen.n or 0 }}</div></div>
+  <div class="tarjeta"><div class="e">Entrantes</div><div class="v {{ 'mal' if resumen.entrantes }}">{{ resumen.entrantes or 0 }}</div></div>
+  <div class="tarjeta"><div class="e">IP remotas distintas</div><div class="v">{{ resumen.ips or 0 }}</div></div>
+  <div class="tarjeta"><div class="e">Enviado / recibido</div><div class="v" style="font-size:17px">{{ resumen.tx|bytes }} / {{ resumen.rx|bytes }}</div></div>
+  <div class="tarjeta"><div class="e">Alertas</div><div class="v {{ 'mal' if alertas }}">{{ alertas|length }}</div></div>
+</div>
+
+{% if capturas %}<div class="caja"><h2>Capturas en vivo</h2>
+<table class="t"><tr><th>Archivo</th><th>Inicio – fin (hora local)</th><th>Tamaño</th><th>SHA-256</th></tr>
+{% for c in capturas %}<tr><td>{{ c.archivo }}</td><td class="f">{{ c.inicio_local }} – {{ c.fin_local }}</td><td>{{ c.bytes|bytes }}</td><td class="hash">{{ c.sha256 }}</td></tr>{% endfor %}
+</table></div>{% endif %}
+
+{% if alertas %}<div class="caja"><h2>⚠ Alertas de red</h2>{{ m.tabla(alertas, marc) }}</div>{% endif %}
+
+{% if entrantes %}<div class="caja"><h2>Conexiones entrantes</h2>
+<p class="suave peq">Un teléfono rara vez recibe conexiones iniciadas desde fuera. Las que vienen de Internet merecen revisión.</p>
+{{ m.tabla(entrantes, marc) }}</div>{% endif %}
+
+<div class="caja"><h2>Por proceso (qué app hizo las conexiones)</h2>
+<table class="t"><tr><th>Proceso</th><th>Conexiones</th><th>Destinos</th><th>Enviado</th><th>Recibido</th><th>Primera</th><th>Última</th></tr>
+{% for r in procesos %}<tr><td><a href="{{ url_for('lista', cat='red', q=r.proc) }}">{{ r.proc }}</a></td><td>{{ r.n }}</td><td>{{ r.destinos }}</td>
+<td>{{ r.tx|bytes }}</td><td>{{ r.rx|bytes }}</td><td class="f">{{ r.ini|fecha }}</td><td class="f">{{ r.fin|fecha }}</td></tr>
+{% else %}<tr><td colspan="7" class="suave">Sin capturas en vivo. Use «capturar-red» con el equipo conectado.</td></tr>{% endfor %}</table></div>
+
+<div class="caja"><h2>Destinos (servidores a los que se conectó)</h2>
+<table class="t"><tr><th>Servidor</th><th>IP</th><th>Puertos</th><th>Procesos</th><th>Conex.</th><th>Enviado</th><th>Recibido</th><th>Primera / última</th></tr>
+{% for r in destinos %}<tr class="{{ 'elim' if r.alerta }}"><td><a href="{{ url_for('lista', cat='red', q=r.host) }}">{{ r.host }}</a>
+  {% if r.alerta %}<br><span class="chip rojo">⚠ {{ r.alerta }}</span>{% endif %}</td>
+<td class="hash">{{ (r.ips or '').replace(',', ', ') }}</td><td>{{ r.puertos }}</td><td class="peq">{{ (r.procs or '').replace(',', ', ') }}</td>
+<td>{{ r.n }}</td><td>{{ r.tx|bytes }}</td><td>{{ r.rx|bytes }}</td><td class="f">{{ r.ini|fecha }}<br>{{ r.fin|fecha }}</td></tr>
+{% endfor %}</table></div>
+
+{% if uso %}<div class="caja"><h2>Historial de uso de datos por app (de la copia)</h2>
+<p class="suave peq">Registro de iOS sobre qué procesos usaron Wi-Fi o datos móviles, con su primer y último uso. Cubre semanas o meses anteriores a la extracción.</p>
+<table class="t"><tr><th></th><th>App / proceso</th><th>Uso</th><th>Primer uso</th><th>Último uso</th></tr>
+{% for a in uso %}{% set ex = a.extra|extra %}<tr data-fila class="{{ 'marc' if a.id in marc }}"><td>{{ m.estrella(a, marc) }}</td>
+<td>{{ a.titulo }}{% if ex.alerta %}<br><span class="chip rojo">⚠ {{ ex.alerta }}</span>{% endif %}</td><td>{{ a.contenido }}</td>
+<td class="f">{{ ex.primer_uso|fecha }}</td><td class="f">{{ ex.ultimo_uso|fecha }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

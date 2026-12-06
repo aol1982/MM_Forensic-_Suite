@@ -1,0 +1,31 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}Detalle{% endblock %}
+{% block cuerpo %}
+{% set ex = a.extra|extra %}
+<div class="barra"><h1>{{ NOMBRE_CAT.get(a.categoria, a.categoria) }} · {{ a.titulo or '' }}</h1>
+  <span>{{ m.estrella(a, marc) }} <a class="btn sec" href="javascript:history.back()">← Volver</a></span></div>
+<div class="caja"><div class="kv">
+  <div>Id del artefacto</div><div>{{ a.id }}</div>
+  <div>Equipo</div><div>{{ a.equipo }}</div>
+  <div>Tipo</div><div>{{ a.subtipo or '' }}</div>
+  <div>Fecha (UTC-6)</div><div>{{ a.fecha|fecha }}</div>
+  <div>Fecha (Unix UTC)</div><div>{{ a.fecha or '' }}</div>
+  <div>De → Para</div><div>{{ a.remitente or '' }} → {{ a.destinatario or '' }}</div>
+  <div>Conversación</div><div>{{ a.conversacion or '' }}</div>
+  {% if a.duracion %}<div>Duración</div><div>{{ a.duracion|dur }}</div>{% endif %}
+  {% if a.latitud %}<div>Ubicación</div><div>{{ a.latitud }}, {{ a.longitud }}</div>{% endif %}
+  <div>Estado</div><div>{% if a.eliminado %}<span class="chip rojo">eliminado / en papelera</span>{% else %}vigente{% endif %}</div>
+  <div>Contenido</div><div class="cont"><span class="pre">{{ a.contenido or '' }}</span></div>
+</div></div>
+{% if a.archivo %}<div class="caja"><h2>Archivo</h2>{{ m.medio(a.archivo) }}
+  <div class="kv" style="margin-top:8px"><div>Ruta en el caso</div><div class="hash">{{ a.archivo }}</div>
+  {% if sha_arch %}<div>MD5</div><div class="hash">{{ sha_arch[0] }}</div><div>SHA-256</div><div class="hash">{{ sha_arch[1] }}</div>{% endif %}</div>
+  <a class="btn sec" href="{{ url_for('archivo', rel=a.archivo, descargar=1) }}">Descargar original</a></div>{% endif %}
+<div class="caja"><h2>Origen del dato</h2><div class="kv">
+  {% if f %}<div>Base de datos</div><div class="hash">{{ f.ruta }}</div>
+  <div>MD5 de la base</div><div class="hash">{{ f.md5 }}</div><div>SHA-256 de la base</div><div class="hash">{{ f.sha256 }}</div>{% endif %}
+  <div>Registro</div><div class="hash">{{ a.registro or '' }}</div>
+</div></div>
+{% if ex %}<div class="caja"><h2>Metadatos adicionales</h2><pre class="hash" style="white-space:pre-wrap">{{ ex|tojson(indent=2) }}</pre></div>{% endif %}
+{% endblock %}

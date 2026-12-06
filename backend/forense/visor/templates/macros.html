@@ -1,0 +1,54 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% macro estrella(a, marc) -%}
+<button class="estrella {{ 'on' if a.id in marc }}" data-id="{{ a.id }}" onclick="marcar(this)" title="Marcar como hallazgo">{{ '★' if a.id in marc else '☆' }}</button>
+{%- endmacro %}
+
+{% macro medio(rel, mini=True) -%}
+{% if rel %}{% set t = rel|tipo_archivo %}
+  {% if t == 'img' %}<a href="{{ url_for('archivo', rel=rel) }}" target="_blank"><img loading="lazy" src="{{ url_for('archivo', rel=rel, mini=1) }}" alt=""></a>
+  {% elif t == 'vid' %}<video src="{{ url_for('archivo', rel=rel) }}" controls preload="metadata"></video>
+  {% elif t == 'aud' %}<audio src="{{ url_for('archivo', rel=rel) }}" controls preload="none"></audio>
+  {% else %}<a href="{{ url_for('archivo', rel=rel, descargar=1) }}">📎 {{ rel.split('/')[-1] }}</a>{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{% macro filtros(args, accion, extra='') -%}
+<form class="filtros noimp" method="get" action="{{ accion }}">
+  {{ extra|safe }}
+  <input name="q" value="{{ args.get('q','') }}" placeholder="Buscar texto…" size="22">
+  Desde <input type="date" name="desde" value="{{ args.get('desde','') }}">
+  Hasta <input type="date" name="hasta" value="{{ args.get('hasta','') }}">
+  <label><input type="checkbox" name="eliminados" value="1" {{ 'checked' if args.get('eliminados') }}> Solo eliminados</label>
+  <button>Filtrar</button> <a class="btn sec" href="{{ accion }}">Limpiar</a>
+</form>
+{%- endmacro %}
+
+{% macro paginas(total, pag, por, args, endpoint, kw={}) -%}
+{% set ult = ((total - 1) // por) + 1 if total else 1 %}
+{% if ult > 1 %}<div class="paginas noimp">
+  {% set a = args.to_dict() %}{% set _ = a.update(kw) %}
+  {% if pag > 1 %}{% set _ = a.update({'p': pag - 1}) %}<a class="btn sec" href="{{ url_for(endpoint, **a) }}">← Anterior</a>{% endif %}
+  <span class="suave">Página {{ pag }} de {{ ult }} · {{ '{:,}'.format(total) }} registros</span>
+  {% if pag < ult %}{% set _ = a.update({'p': pag + 1}) %}<a class="btn sec" href="{{ url_for(endpoint, **a) }}">Siguiente →</a>{% endif %}
+</div>{% endif %}
+{%- endmacro %}
+
+{% macro tabla(filas, marc, cat=None) -%}
+<table class="t">
+<tr><th></th><th>Fecha (UTC-6)</th>{% if not cat %}<th>Tipo</th>{% endif %}<th>Título</th><th>Contenido</th><th>De → Para</th><th></th></tr>
+{% for a in filas %}{% set ex = a.extra|extra %}
+<tr data-fila class="{{ 'elim' if a.eliminado }} {{ 'marc' if a.id in marc }}">
+  <td>{{ estrella(a, marc) }}</td>
+  <td class="f">{{ a.fecha|fecha }}</td>
+  {% if not cat %}<td><span class="chip">{{ NOMBRE_CAT.get(a.categoria, a.categoria) }}</span></td>{% endif %}
+  <td>{{ a.titulo or '' }}<div class="suave peq">{{ a.subtipo or '' }}</div>
+      {% if a.eliminado %}<span class="chip rojo">eliminado</span>{% endif %}
+      {% if ex.alerta %}<span class="chip rojo">⚠ {{ ex.alerta }}</span>{% endif %}</td>
+  <td class="cont"><span class="pre">{{ (a.contenido or '')[:600] }}</span>{% if a.duracion %} <span class="suave">({{ a.duracion|dur }})</span>{% endif %}
+      {% if a.archivo %}<div class="galeria" style="grid-template-columns:120px">{{ medio(a.archivo) }}</div>{% endif %}
+      {% if a.latitud %}<div class="peq">📍 <a href="https://www.openstreetmap.org/?mlat={{ a.latitud }}&mlon={{ a.longitud }}#map=17/{{ a.latitud }}/{{ a.longitud }}" target="_blank">{{ '%.6f'|format(a.latitud) }}, {{ '%.6f'|format(a.longitud) }}</a></div>{% endif %}</td>
+  <td class="peq">{% if a.remitente or a.destinatario %}{{ a.remitente or '' }}{% if a.destinatario %} → {{ a.destinatario }}{% endif %}{% endif %}</td>
+  <td><a href="{{ url_for('artefacto', aid=a.id) }}" title="Detalle y origen">ⓘ</a></td>
+</tr>{% endfor %}
+</table>
+{%- endmacro %}

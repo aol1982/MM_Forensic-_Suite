@@ -1,7 +1,21 @@
+# Motor de MM Forensic Suite
 fastapi>=0.115
 uvicorn[standard]>=0.30
 pydantic>=2.7
-pymobiledevice3>=4.14
-mvt>=2.5
-reportlab>=4.0
 certifi
+reportlab>=4.0
+# Comunicación con iPhone / iPad
+pymobiledevice3>=4.14
+# Las versiones 49+ de cryptography no publican instalador para Mac Intel
+cryptography>=43,<49
+# Módulo forense (antes ForenseApple): descifrado, visor, dictamen
+iphone_backup_decrypt>=0.9
+flask>=3.0
+pillow>=10.0
+pillow-heif>=0.16
+python-docx>=1.1
+pypdf>=4.0
+# Amnistía Internacional: Mobile Verification Toolkit
+mvt>=2.5
+# CERT-UE (EC-DIGIT-CSIRC): kit sysdiagnose, versión fijada (licencia EUPL-1.2)
+sysdiagnose @ git+https://github.com/EC-DIGIT-CSIRC/sysdiagnose@3d56db1687560f81261dc51694edc4f95bb7d9c9

@@ -1,0 +1,21 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}Galería{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>Galería</h1><span class="suave">{{ '{:,}'.format(total) }} archivos (fotos, videos y adjuntos)</span></div>
+{{ m.filtros(args, url_for('galeria'), '<select name="tipo"><option value="">Todos</option><option value="gps" ' ~ ('selected' if args.get('tipo')=='gps') ~ '>Solo con GPS</option></select>') }}
+<div class="galeria">
+{% for a in filas %}{% set ex = a.extra|extra %}
+  <div class="it {{ 'marc' if a.id in marc }}" data-fila>
+    {{ m.medio(a.archivo) }}
+    <div class="d"><b>{{ a.fecha|fecha(False) }}</b> {{ m.estrella(a, marc) }}<br>
+      <span class="suave">{{ NOMBRE_CAT.get(a.categoria) }} · {{ a.titulo or '' }}</span>
+      {% if ex.guardada_por_app %}<br><span class="chip">{{ ex.guardada_por_app }}</span>{% endif %}
+      {% if a.eliminado %}<br><span class="chip rojo">papelera / eliminado</span>{% endif %}
+      {% if a.latitud %}<br>📍 <a target="_blank" href="https://www.openstreetmap.org/?mlat={{ a.latitud }}&mlon={{ a.longitud }}#map=17/{{ a.latitud }}/{{ a.longitud }}">{{ '%.5f'|format(a.latitud) }}, {{ '%.5f'|format(a.longitud) }}</a>{% endif %}
+      <br><a href="{{ url_for('artefacto', aid=a.id) }}">detalle</a></div>
+  </div>
+{% endfor %}
+</div>
+{{ m.paginas(total, pag, por, args, 'galeria') }}
+{% endblock %}

@@ -12,6 +12,10 @@ import { DeepExtractionDialog } from "./components/DeepExtractionDialog";
 import { ExplorerDialog } from "./components/ExplorerDialog";
 import { ExportDialog } from "./components/ExportDialog";
 import { CleanupDialog } from "./components/CleanupDialog";
+import { SuiteDialog } from "./components/SuiteDialog";
+import type { ScanReport } from "./types";
+
+const SIN_EQUIPO = "sin-equipo";
 
 export default function App() {
   const engine = useEngine();
@@ -20,6 +24,8 @@ export default function App() {
   const [exportDialog, setExportDialog] = useState(false);
   const [explorer, setExplorer] = useState(false);
   const [cleanupDialog, setCleanupDialog] = useState(false);
+  const [suite, setSuite] = useState<{ mode: "deep" | "custom"; withDevice: boolean } | null>(null);
+  const [exportReport, setExportReport] = useState<ScanReport | null>(null);
 
   // Selecciona automáticamente el primer equipo conectado y limpia al desconectar.
   useEffect(() => {
@@ -34,6 +40,30 @@ export default function App() {
   const scanning = device ? engine.scanProgress[device.udid] : undefined;
   const report = device ? engine.scanReports[device.udid] : undefined;
   const canScan = device?.trust_state === "trusted" && !scanning;
+  // Ejecuciones sobre un caso ya adquirido, sin equipo conectado.
+  const caseRun = engine.scanProgress[SIN_EQUIPO];
+  const caseReport = engine.scanReports[SIN_EQUIPO];
+
+  const results = (r: ScanReport) => (
+    <ScanResults
+      report={r}
+      onExport={() => {
+        setExportReport(r);
+        setExportDialog(true);
+      }}
+      onCleanup={() => setCleanupDialog(true)}
+      onExplore={() => setExplorer(true)}
+      onOpenViewer={r.kind === "suite" && r.output_dir ? () => engine.openViewer(r.output_dir!) : undefined}
+      onOpenCase={r.output_dir ? () => engine.reveal(r.output_dir!) : undefined}
+      onRescan={() =>
+        r.kind === "suite"
+          ? setSuite({ mode: "custom", withDevice: r.udid !== SIN_EQUIPO })
+          : r.kind === "deep"
+            ? setDeepDialog(true)
+            : engine.startQuickScan(r.udid)
+      }
+    />
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -62,13 +92,28 @@ export default function App() {
         />
       )}
 
-      {exportDialog && report && (
+      {suite && (
+        <SuiteDialog
+          device={suite.withDevice ? device : null}
+          mode={suite.mode}
+          loadModules={engine.getSuiteModules}
+          loadCase={engine.getCaseInfo}
+          loadEncryption={engine.getBackupEncryption}
+          start={engine.startSuite}
+          onClose={() => setSuite(null)}
+        />
+      )}
+
+      {exportDialog && (exportReport ?? report) && (
         <ExportDialog
-          report={report}
+          report={(exportReport ?? report)!}
           exportReport={engine.exportReport}
           getExportDir={engine.getExportDir}
           reveal={engine.reveal}
-          onClose={() => setExportDialog(false)}
+          onClose={() => {
+            setExportDialog(false);
+            setExportReport(null);
+          }}
         />
       )}
 
@@ -111,11 +156,30 @@ export default function App() {
                 >
                   {scanning ? `Escaneando… ${scanning.percent}%` : "Escaneo rápido"}
                 </button>
-                <button className="btn-primary" disabled={!canScan} onClick={() => setDeepDialog(true)}>
+                <button
+                  className="btn-ghost"
+                  disabled={!ready || !!caseRun}
+                  title="Analizar, validar o generar el informe de un caso ya adquirido"
+                  onClick={() => setSuite({ mode: "custom", withDevice: false })}
+                >
+                  Abrir caso
+                </button>
+                <button className="btn-ghost" disabled={!canScan} onClick={() => setSuite({ mode: "custom", withDevice: true })}>
+                  Módulos…
+                </button>
+                <button
+                  className="btn-primary"
+                  disabled={!canScan}
+                  title="Ejecuta todos los módulos en conjunto"
+                  onClick={() => setSuite({ mode: "deep", withDevice: true })}
+                >
                   Extracción profunda
                 </button>
               </div>
             </div>
+
+            {caseRun && <ScanProgressPanel progress={caseRun} />}
+            {!caseRun && caseReport && results(caseReport)}
 
             {engine.devices.length === 0 ? (
               <EmptyState ready={ready} />
@@ -135,24 +199,14 @@ export default function App() {
                   <TrustWizard device={device} onPair={() => engine.pair(device.udid)} />
                 )}
                 {scanning && <ScanProgressPanel progress={scanning} onSkipSysdiagnose={engine.skipSysdiagnose} />}
-                {!scanning && report && (
-                  <ScanResults
-                    report={report}
-                    onExport={() => setExportDialog(true)}
-                    onCleanup={() => setCleanupDialog(true)}
-                    onExplore={() => setExplorer(true)}
-                    onRescan={() =>
-                      report.kind === "deep" ? setDeepDialog(true) : engine.startQuickScan(report.udid)
-                    }
-                  />
-                )}
+                {!scanning && report && results(report)}
               </>
             )}
           </div>
 
           <LiveLog logs={engine.logs} onClear={engine.clearLogs} />
           <p className="pb-2 text-center font-mono text-[11px] text-slate-600">
-            © 2026 Alfredo Molina · Uso bajo responsabilidad del usuario
+            MM Forensic Suite · © 2026 Ing. Octavio Alfredo Montes Molina · Forensic &amp; Tech Consulting · Uso exclusivo con autorización del titular
           </p>
         </div>
       </main>

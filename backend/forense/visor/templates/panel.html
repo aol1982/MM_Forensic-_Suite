@@ -1,0 +1,44 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}Panel{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>Caso {{ caso.numero }}</h1><span class="suave">Perito: {{ caso.perito }} · Titular: {{ caso.titular }}</span></div>
+
+{% for e in equipos %}{% set d = datos_eq.get(e.id, {}) %}
+<div class="caja">
+  <h2>📱 {{ e.nombre or e.id }} <span class="suave peq">({{ e.id }})</span></h2>
+  <div class="kv">
+    <div>Modelo</div><div>{{ e.producto or '' }} {{ e.modelo or '' }}</div>
+    <div>iOS</div><div>{{ e.ios or '' }}</div>
+    <div>Número de serie</div><div>{{ e.serie or '' }}</div>
+    <div>IMEI</div><div>{{ e.imei or '' }}</div>
+    <div>Número telefónico</div><div>{{ e.numero or '' }}</div>
+    <div>UDID</div><div class="hash">{{ e.udid or '' }}</div>
+    <div>Fecha de la copia</div><div>{{ e.fecha_backup or '' }}</div>
+    {% if d.adquisicion %}<div>Adquisición</div><div>{{ d.adquisicion.inicio_local }} – {{ d.adquisicion.fin_local or '' }} (hora local)</div>{% endif %}
+    {% if d.hashes %}<div>Indicios</div><div>{{ d.hashes.archivos }} archivos · SHA-256 de hashes.csv: <span class="hash">{{ d.hashes.hashes_csv_sha256 }}</span></div>{% endif %}
+  </div>
+</div>
+{% endfor %}
+
+<div class="tarjetas">
+{% for c, n, ico in CATEGORIAS %}{% if conteo.get(c) %}
+  <a class="tarjeta" href="{{ url_for('chats', cat=c) if c in ('mensajes','whatsapp') else (url_for('red') if c == 'red' else url_for('lista', cat=c)) }}">
+    <div class="e">{{ ico }} {{ n }}</div><div class="v">{{ '{:,}'.format(conteo[c]) }}</div>
+    {% if elim.get(c) %}<div class="e mal">{{ elim[c] }} eliminados</div>{% endif %}</a>
+{% endif %}{% endfor %}
+</div>
+
+<div class="caja">
+  <h2>Integridad</h2>
+  <div class="kv">
+    <div>Rango de fechas</div><div>{{ rango[0]|fecha }} — {{ rango[1]|fecha }}</div>
+    <div>Bitácora</div><div>{% if ok_bit %}<span class="ok">✔ íntegra</span>{% else %}<span class="mal">✘ alterada en la línea {{ n_bit }}</span>{% endif %} · {{ n_bit }} registros encadenados</div>
+  </div>
+</div>
+
+{% if alertas %}
+<div class="caja"><h2>⚠ Alertas: apps, configuraciones, conexiones y procesos que conviene revisar</h2>
+{{ m.tabla(alertas, {}) }}</div>
+{% endif %}
+{% endblock %}

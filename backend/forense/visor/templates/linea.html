@@ -1,0 +1,10 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}Línea de tiempo{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>Línea de tiempo</h1><span class="suave">{{ '{:,}'.format(total) }} eventos · orden cronológico · UTC-6</span></div>
+{% set marcas %}{% for c, n, ico in CATEGORIAS %}{% if conteo.get(c) and c not in ('contactos','apps','configuracion') %}<label class="peq"><input type="checkbox" name="c" value="{{ c }}" {{ 'checked' if c in cats }}> {{ n }}</label> {% endif %}{% endfor %}<br>{% endset %}
+{{ m.filtros(args, url_for('linea'), marcas) }}
+{{ m.tabla(filas, marc) }}
+{{ m.paginas(total, pag, por, args, 'linea') }}
+{% endblock %}

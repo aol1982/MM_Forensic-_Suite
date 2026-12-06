@@ -1,0 +1,25 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}Mapa{% endblock %}
+{% block cabeza %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>Mapa de ubicaciones</h1><span class="suave">{{ pts|length }} puntos (fotos con GPS, ubicaciones compartidas)</span></div>
+{{ m.filtros(args, url_for('mapa')) }}
+<div id="mapa"></div>
+<p class="suave peq">El mapa base necesita internet. Sin conexión, use la lista: cada punto abre su detalle.</p>
+<table class="t"><tr><th>Fecha</th><th>Tipo</th><th>Título</th><th>Coordenadas</th></tr>
+{% for p in pts %}<tr><td class="f">{{ p.t }}</td><td>{{ p.cat }}</td><td><a href="{{ url_for('artefacto', aid=p.id) }}">{{ p.tit }}</a></td><td class="hash">{{ '%.6f'|format(p.lat) }}, {{ '%.6f'|format(p.lon) }}</td></tr>{% endfor %}
+</table>
+<script>
+const pts = {{ pts|tojson }};
+if (window.L && pts.length){
+  const mapa = L.map('mapa');
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(mapa);
+  const capa = L.featureGroup(pts.map(p => L.marker([p.lat, p.lon]).bindPopup(`<b>${p.t}</b><br>${p.cat}<br>${p.tit}<br><a href="/artefacto/${p.id}">detalle</a>`))).addTo(mapa);
+  mapa.fitBounds(capa.getBounds().pad(0.2));
+} else { document.getElementById('mapa').style.display='none'; }
+</script>
+{% endblock %}

@@ -176,7 +176,7 @@ export interface TablePage {
 
 export interface ScanReport {
   scan_id: string;
-  kind: "quick" | "deep";
+  kind: "quick" | "deep" | "suite";
   udid: string;
   device: DeviceInfo | null;
   started_at: string;
@@ -202,7 +202,7 @@ export interface ScanReport {
 export interface ScanProgress {
   scan_id: string;
   udid: string;
-  kind?: "quick" | "deep";
+  kind?: "quick" | "deep" | "suite";
   percent: number;
   message: string;
   steps: StepStatus[];
@@ -246,4 +246,43 @@ export interface CleanupState {
   percent: number;
   message: string;
   results?: { path: string; files: number; bytes: number; errors: string[] }[];
+}
+
+// ------------------------------------------------------------------ MM Forensic Suite
+export interface SuiteModule {
+  id: string;
+  label: string;
+  provider: string;
+  description: string;
+  available: boolean;
+  note: string;
+  needs_device: boolean;
+}
+
+export interface SuiteCatalog {
+  modules: SuiteModule[];
+  default_cases_dir: string;
+}
+
+export interface SuiteCaseInfo {
+  exists: boolean;
+  case_dir: string;
+  case_number?: string;
+  owner?: string;
+  examiner?: string;
+  authorization?: string;
+  devices?: Record<string, { adquirido: boolean; procesado: boolean; sysdiagnose: boolean; udid: string | null }>;
+}
+
+export interface SuiteRequest {
+  modules: string[];
+  case_dir: string;
+  case_number: string;
+  examiner: string;
+  owner: string;
+  authorization: string;
+  description: string;
+  device_label: string | null;
+  password: string | null;
+  network_minutes: number;
 }

@@ -1,0 +1,10 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}
+{% block cuerpo %}
+<div class="caja"><h2>Informe guardado</h2><div class="kv">
+<div>Archivo</div><div class="hash">{{ ruta }}</div>
+<div>Hallazgos</div><div>{{ n }}</div>
+<div>SHA-256</div><div class="hash">{{ sha }}</div></div>
+<p class="suave peq">El guardado quedó anotado en la bitácora del caso con su hash.</p>
+<a class="btn" href="{{ url_for('marcadores') }}">Volver a hallazgos</a></div>
+{% endblock %}

@@ -1,5 +1,5 @@
-"""Motor forense local (sidecar de la interfaz de escritorio).
-Copyright (c) 2026 Alfredo Molina. Todos los derechos reservados.
+"""Motor de MM Forensic Suite (sidecar de la interfaz de escritorio).
+Copyright (c) 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados.
 
 Uso:
     python main.py                     # puerto libre, token aleatorio o FE_TOKEN
@@ -7,6 +7,9 @@ Uso:
     python main.py --parent-watch      # termina si la interfaz se cierra (lo usa Tauri)
     python main.py --tunneld           # modo auxiliar elevado para iOS 17+
     python main.py --mvt-ios ARGS...   # ejecuta mvt-ios (lo usa la extracción profunda)
+    python main.py --saf ARGS...       # kit sysdiagnose del CERT-UE (validación cruzada)
+    python main.py _pmd ARGS...        # pymobiledevice3 (lo usa el módulo forense)
+    python main.py --forense ARGS...   # línea de comandos del módulo forense
     python main.py --selfcheck         # comprueba que todas las dependencias cargan
 
 Al arrancar imprime en stdout una única línea que la interfaz lee:
@@ -54,6 +57,8 @@ from app.models import (
     TunnelStatus,
 )
 from app.quick_scan import QuickScan
+from app.suite import (SuiteError, SuitePipeline, SuiteRequest, case_info, default_cases_dir,
+                       module_availability)
 from app.reporting import export_report
 from app.security import build_token_dependency, verify_ws_token
 from app.ws_manager import ConnectionManager, WebSocketLogHandler
@@ -87,7 +92,7 @@ def create_app(settings: Settings) -> FastAPI:
             await tunnel.stop()
             logging.getLogger("engine").removeHandler(ws_handler)
 
-    app = FastAPI(title="iOS Info Extrac – Motor forense", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="MM Forensic Suite – Motor", version=__version__, lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=ALLOWED_ORIGINS,
@@ -227,9 +232,85 @@ def create_app(settings: Settings) -> FastAPI:
         running[udid] = asyncio.create_task(runner(), name=f"deep-{udid}")
         return job.report
 
+    # ------------------------------------------------------------ MM Forensic Suite
+    suite_jobs: dict[str, SuitePipeline] = {}
+    viewers: dict[str, str] = {}
+
+    @app.get("/api/suite/modules", dependencies=auth)
+    async def suite_modules() -> dict:
+        return {"modules": await asyncio.to_thread(module_availability),
+                "default_cases_dir": str(default_cases_dir())}
+
+    @app.post("/api/suite/case-info", dependencies=auth)
+    async def suite_case_info(body: RevealRequest) -> dict:
+        return await asyncio.to_thread(case_info, body.path)
+
+    @app.post("/api/devices/{udid}/suite", response_model=ScanReport, dependencies=auth)
+    async def start_suite(udid: str, body: SuiteRequest) -> ScanReport:
+        needs = any(m in body.modules for m in ("auditoria", "adquisicion", "sysdiagnose", "red_vivo"))
+        if needs:
+            device = await _trusted_device(udid)
+        else:
+            if udid in running and not running[udid].done():
+                raise HTTPException(409, "Ya hay un análisis en curso para este equipo")
+            try:  # análisis de un caso ya adquirido: el equipo puede no estar conectado
+                device = await scanner.get_device(udid)
+            except Exception:  # noqa: BLE001
+                device = None
+        if "adquisicion" in body.modules:
+            if not body.password:
+                raise HTTPException(400, "La adquisición necesita la contraseña de la copia cifrada")
+            host = await asyncio.to_thread(collect_host_environment, settings)
+            problem = disk_requirements(host.disk_free, device)
+            if problem:
+                raise HTTPException(507, problem)
+        try:
+            job = SuitePipeline(udid, settings.work_dir, DeviceServices, body, device=device)
+        except SuiteError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        scans[job.report.scan_id] = job.report
+        suite_jobs[job.report.scan_id] = job
+
+        async def progress(report: ScanReport, percent: int, message: str) -> None:
+            await manager.broadcast("scan_progress", {
+                "scan_id": report.scan_id, "udid": report.udid, "kind": report.kind, "percent": percent,
+                "message": message, "steps": [st.model_dump() for st in report.steps],
+            })
+
+        async def runner() -> None:
+            log.info("MM Forensic Suite: %s (%s)", ", ".join(job.modules), job.report.scan_id)
+            report = await job.run(progress)
+            s = report.summary
+            log.info("Ejecución terminada: %d críticos, %d advertencias", s["critical"], s["warning"])
+            await manager.broadcast("scan_finished", report.model_dump(mode="json"))
+            suite_jobs.pop(report.scan_id, None)
+
+        running[udid] = asyncio.create_task(runner(), name=f"suite-{udid}")
+        return job.report
+
+    @app.post("/api/suite/viewer", dependencies=auth)
+    async def open_viewer(body: RevealRequest) -> dict:
+        """Abre el visor del caso (mensajes, fotos, línea de tiempo, mapa, red, informe) en el navegador."""
+        root = str(Path(body.path).expanduser().resolve())
+        if not (Path(root) / "caso.json").is_file():
+            raise HTTPException(404, "La carpeta no es un caso de MM Forensic Suite")
+        url = viewers.get(root)
+        if not url:
+            from werkzeug.serving import make_server
+            from forense.visor.app import crear_app
+
+            server = make_server("127.0.0.1", 0, crear_app(root), threaded=True)
+            url = f"http://127.0.0.1:{server.server_port}/"
+            threading.Thread(target=server.serve_forever, daemon=True, name="visor").start()
+            viewers[root] = url
+        import webbrowser
+
+        webbrowser.open(url)
+        return {"url": url}
+
     @app.post("/api/scans/{scan_id}/skip-sysdiagnose", dependencies=auth)
     async def skip_sysdiagnose(scan_id: str) -> dict:
-        job = deep_jobs.get(scan_id)
+        job = deep_jobs.get(scan_id) or suite_jobs.get(scan_id)
         if job is None:
             raise HTTPException(404, "Extracción no encontrada o ya terminada")
         job.skip_sysdiagnose.set()
@@ -558,6 +639,14 @@ def selfcheck() -> int:
         "app.device_scanner",
         "app.deep_extraction",
         "app.reporting",
+        "app.suite",
+        "forense.adquisicion_ios",
+        "forense.procesador",
+        "forense.visor.app",
+        "forense.dictamen",
+        "iphone_backup_decrypt",
+        "docx",
+        "sysdiagnose.__main__",
     ]
     failed = 0
     configure_tls()
@@ -572,16 +661,27 @@ def selfcheck() -> int:
         print("FALLO   certificados raíz: el almacén está vacío")
     try:
         import tldextract
-
+    except ImportError:  # las versiones recientes de mvt ya no usan tldextract
+        tldextract = None
+        print("ok      lista de sufijos sin conexión (no se usa)")
+    try:
+        if tldextract is None:
+            raise StopIteration
         suffix = tldextract.extract("www.ejemplo.co.uk").suffix
         if suffix == "co.uk":
             print("ok      lista de sufijos sin conexión")
         else:
             failed += 1
             print(f"FALLO   lista de sufijos: se esperaba co.uk y salió {suffix!r}")
+    except StopIteration:
+        pass
     except Exception as exc:  # noqa: BLE001
         failed += 1
         print(f"FALLO   lista de sufijos: {exc}")
+    from app.suite import unifiedlog_reader
+
+    lector = unifiedlog_reader()
+    print(f"{'ok' if lector else 'aviso'}   lector de registro unificado (Mandiant): {lector or 'no incluido'}")
     for name in modules:
         try:
             importlib.import_module(name)
@@ -601,6 +701,16 @@ def main(argv: list[str] | None = None) -> None:
     if argv[:1] == ["--mvt-ios"]:
         run_mvt_ios(argv[1:])
         return
+    if argv[:1] == ["--saf"]:
+        from sysdiagnose.__main__ import main as saf
+
+        sys.argv = ["saf", *argv[1:]]
+        saf()
+        return
+    if argv[:1] in (["_pmd"], ["--forense"]):
+        from forense.__main__ import main as forense_main
+
+        sys.exit(forense_main(argv if argv[0] == "_pmd" else argv[1:]))
 
     parser = argparse.ArgumentParser(description="Motor forense iOS/iPadOS")
     parser.add_argument("--port", type=int, default=0)

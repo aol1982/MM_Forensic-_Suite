@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    ios_info_extrac_lib::run()
+    mm_forensic_suite_lib::run()
 }

@@ -1,0 +1,17 @@
+{# ForenseApple — Copyright © 2026 Ing. Octavio Alfredo Montes Molina. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}{{ NOMBRE_CAT[cat] }}{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>{{ NOMBRE_CAT[cat] }} · conversaciones</h1>
+  <a class="btn sec" href="{{ url_for('lista', cat=cat) }}">Ver todos los mensajes en tabla</a></div>
+{{ m.filtros(args, url_for('chats', cat=cat)) }}
+<table class="t">
+<tr><th>Conversación</th><th>Mensajes</th><th>Primero</th><th>Último</th><th>Eliminados</th></tr>
+{% for f in filas %}
+<tr><td><a href="{{ url_for('chat', cat=cat, conv=f.conversacion, **args.to_dict()) }}">{{ f.titulo or f.conversacion }}</a>
+  <div class="suave peq">{{ f.conversacion }}</div></td>
+  <td>{{ f.n }}</td><td class="f">{{ f.primera|fecha(False) }}</td><td class="f">{{ f.ultima|fecha(False) }}</td>
+  <td>{% if f.elim %}<span class="chip rojo">{{ f.elim }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="suave">Sin conversaciones con esos filtros.</td></tr>{% endfor %}
+</table>
+{% endblock %}

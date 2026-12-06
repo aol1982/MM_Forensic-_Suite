@@ -85,6 +85,7 @@ class Finding(BaseModel):
     category: Literal[
         "apps", "profiles", "mdm", "certificates", "crashes", "shutdown", "iocs",
         "backup", "mvt", "sysdiagnose", "integrity", "permissions",
+        "forense", "red", "certue", "sistema",
     ]
     title: str
     detail: str
@@ -139,7 +140,7 @@ class IocSource(BaseModel):
 
 class ScanReport(BaseModel):
     scan_id: str
-    kind: Literal["quick", "deep"] = "quick"
+    kind: Literal["quick", "deep", "suite"] = "quick"
     udid: str
     device: DeviceInfo | None = None
     started_at: str
