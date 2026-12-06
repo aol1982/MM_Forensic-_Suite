@@ -7,7 +7,7 @@ Unificado de Mandiant, kit sysdiagnose del CERT-UE) van incluidos en la suite.
 Todo queda en la carpeta del caso (Indicios intactos, Trabajo, Resultados) y en su bitácora encadenada.
 La contraseña de la copia cifrada nunca se escribe en disco ni en los registros.
 
-Copyright (c) 2026 MM Consulting. Todos los derechos reservados.
+Copyright (c) 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
 """
 from __future__ import annotations
 
