@@ -692,6 +692,33 @@ def selfcheck() -> int:
     return 1 if failed else 0
 
 
+
+def _magic_stub_if_needed() -> None:
+    """python-magic necesita libmagic; en Windows no existe y su importación se queda en un bucle.
+
+    Solo lo usan los analizadores «coverage» y «file_stats» del kit del CERT-UE. Se registra un
+    módulo sustituto para que el resto del kit cargue; esos dos analizadores fallan con un mensaje
+    claro y el kit sigue con los demás.
+    """
+    import types
+
+    if sys.platform != "win32":
+        try:
+            import magic  # noqa: F401
+            return
+        except Exception:
+            pass
+
+    def _no_disponible(*_a, **_k):
+        raise RuntimeError("libmagic no está disponible en este sistema (analizadores coverage y file_stats)")
+
+    stub = types.ModuleType("magic")
+    stub.Magic = _no_disponible
+    stub.from_file = _no_disponible
+    stub.from_buffer = _no_disponible
+    stub.MagicException = RuntimeError
+    sys.modules["magic"] = stub
+
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     configure_tls()
@@ -702,6 +729,7 @@ def main(argv: list[str] | None = None) -> None:
         run_mvt_ios(argv[1:])
         return
     if argv[:1] == ["--saf"]:
+        _magic_stub_if_needed()
         from sysdiagnose.__main__ import main as saf
 
         sys.argv = ["saf", *argv[1:]]

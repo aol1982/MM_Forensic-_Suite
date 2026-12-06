@@ -1,6 +1,8 @@
 # PyInstaller: genera el binario único del motor de MM Forensic Suite que Tauri lanza como sidecar.
 #   pyinstaller --clean --noconfirm forensic_engine.spec
 # Usa scripts/build_sidecar.py para compilar y copiarlo con el sufijo de plataforma.
+import sys
+
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules, copy_metadata
 
 datas = [
@@ -26,6 +28,11 @@ PAQUETES = (
     "sysdiagnose", "yara", "nska_deserialize", "gpxpy", "tabulate", "docopt",
     "dateutil", "orjsonl", "sigma", "pythonjsonlogger", "graphviz", "argcomplete", "magic", "pyparsing",
 )
+# python-magic se queda en un bucle al importarse en Windows (no hay libmagic): no se incluye allí;
+# main.py registra un sustituto para el kit del CERT-UE.
+if sys.platform == "win32":
+    PAQUETES = tuple(p for p in PAQUETES if p != "magic")
+
 for pkg in PAQUETES:
     try:
         d, b, h = collect_all(pkg)
@@ -63,7 +70,7 @@ a = Analysis(
               "matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_qtcairo",
               "matplotlib.backends.backend_tkagg", "matplotlib.backends.backend_gtk3agg",
               "matplotlib.backends.backend_gtk4agg", "matplotlib.backends.backend_wxagg",
-              "pandas.tests", "numpy.tests"],
+              "pandas.tests", "numpy.tests"] + (["magic"] if sys.platform == "win32" else []),
     noarchive=False,
 )
 pyz = PYZ(a.pure)
