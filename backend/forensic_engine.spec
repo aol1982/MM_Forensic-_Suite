@@ -9,6 +9,7 @@ datas = [
 ]
 binaries = []
 hiddenimports = collect_submodules("app") + collect_submodules("uvicorn") + collect_submodules("forense")
+hiddenimports += ["matplotlib.backends.backend_agg"]
 
 # Módulo forense (antes ForenseApple): plantillas y archivos del visor.
 datas += collect_data_files("forense", include_py_files=False)
@@ -20,7 +21,9 @@ PAQUETES = (
     # módulo forense
     "iphone_backup_decrypt", "flask", "werkzeug", "jinja2", "docx", "pypdf", "PIL", "pillow_heif",
     # kit sysdiagnose del CERT-UE y sus dependencias
-    "sysdiagnose", "pandas", "numpy", "matplotlib", "yara", "nska_deserialize", "gpxpy", "tabulate", "docopt",
+    # (pandas, numpy y matplotlib se resuelven con sus propios hooks: collect_all arrastra
+    # pruebas y backends gráficos y deja colgado el análisis de DLL en Windows)
+    "sysdiagnose", "yara", "nska_deserialize", "gpxpy", "tabulate", "docopt",
     "dateutil", "orjsonl", "sigma", "pythonjsonlogger", "graphviz", "argcomplete", "magic", "pyparsing",
 )
 for pkg in PAQUETES:
@@ -53,7 +56,14 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
-    excludes=["tkinter", "IPython"],
+    # Nada de esto lo usa la suite: PyAV solo sirve al VNC de pymobiledevice3, y los backends
+    # gráficos de matplotlib no hacen falta (el kit del CERT-UE dibuja con Agg).
+    excludes=["tkinter", "_tkinter", "IPython", "jupyter_client", "ipykernel", "notebook", "traitlets",
+              "PyQt5", "PyQt6", "PySide2", "PySide6", "gi", "av", "pytest", "_pytest",
+              "matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_qtcairo",
+              "matplotlib.backends.backend_tkagg", "matplotlib.backends.backend_gtk3agg",
+              "matplotlib.backends.backend_gtk4agg", "matplotlib.backends.backend_wxagg",
+              "pandas.tests", "numpy.tests"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
