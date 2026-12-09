@@ -201,9 +201,42 @@ export interface SimInfo {
   lines: SimLine[];
 }
 
+export interface AndroidInfo {
+  serial: string;
+  model: string | null;
+  manufacturer: string | null;
+  android_version: string | null;
+  sdk: string | null;
+  security_patch: string | null;
+  verified_boot: string | null;
+  selinux: string | null;
+  encryption: string | null;
+  wireless: boolean;
+  sim_state: string | null;
+  operator: string | null;
+  accessibility_services: string[];
+  notification_listeners: string[];
+  device_admins: string[];
+  settings: Record<string, string | null>;
+}
+
+export interface AndroidDevice {
+  serial: string;
+  state: string;
+  model: string | null;
+  wireless: boolean;
+}
+
+export interface AndroidDevices {
+  adb: string | null;
+  version?: string;
+  devices: AndroidDevice[];
+  error: string | null;
+}
+
 export interface ScanReport {
   scan_id: string;
-  kind: "quick" | "deep" | "sim" | "suite";
+  kind: "quick" | "deep" | "sim" | "suite" | "android";
   udid: string;
   device: DeviceInfo | null;
   started_at: string;
@@ -214,6 +247,7 @@ export interface ScanReport {
   ioc_update: string;
   ioc_sources: IocSource[];
   sim: SimInfo | null;
+  android: AndroidInfo | null;
   steps: StepStatus[];
   findings: Finding[];
   apps: AppRecord[];
@@ -230,7 +264,7 @@ export interface ScanReport {
 export interface ScanProgress {
   scan_id: string;
   udid: string;
-  kind?: "quick" | "deep" | "sim" | "suite";
+  kind?: "quick" | "deep" | "sim" | "suite" | "android";
   percent: number;
   message: string;
   steps: StepStatus[];

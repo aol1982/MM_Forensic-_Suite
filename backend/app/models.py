@@ -85,7 +85,7 @@ class Finding(BaseModel):
     category: Literal[
         "apps", "profiles", "mdm", "certificates", "crashes", "shutdown", "iocs",
         "backup", "mvt", "sysdiagnose", "integrity", "permissions", "sim",
-        "forense", "red", "certue", "sistema",
+        "forense", "red", "certue", "sistema", "android",
     ]
     title: str
     detail: str
@@ -156,6 +156,26 @@ class SimInfo(BaseModel):
     history: list[dict] = Field(default_factory=list, description="Auditorías previas del mismo equipo")
 
 
+class AndroidInfo(BaseModel):
+    serial: str
+    model: str | None = None
+    manufacturer: str | None = None
+    android_version: str | None = None
+    sdk: str | None = None
+    security_patch: str | None = None
+    build_fingerprint: str | None = None
+    verified_boot: str | None = None
+    selinux: str | None = None
+    encryption: str | None = None
+    wireless: bool = False
+    sim_state: str | None = None
+    operator: str | None = None
+    accessibility_services: list[str] = Field(default_factory=list)
+    notification_listeners: list[str] = Field(default_factory=list)
+    device_admins: list[str] = Field(default_factory=list)
+    settings: dict = Field(default_factory=dict)
+
+
 class IocSource(BaseModel):
     """Paquete STIX2 de indicadores contra el que se comparó el análisis."""
     name: str
@@ -170,7 +190,7 @@ class IocSource(BaseModel):
 
 class ScanReport(BaseModel):
     scan_id: str
-    kind: Literal["quick", "deep", "sim", "suite"] = "quick"
+    kind: Literal["quick", "deep", "sim", "suite", "android"] = "quick"
     udid: str
     device: DeviceInfo | None = None
     started_at: str
@@ -181,6 +201,7 @@ class ScanReport(BaseModel):
     ioc_sources: list[IocSource] = Field(default_factory=list)
     ioc_update: str = ""
     sim: SimInfo | None = None
+    android: AndroidInfo | None = None
     steps: list[StepStatus] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     apps: list[AppRecord] = Field(default_factory=list)

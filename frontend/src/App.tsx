@@ -13,6 +13,7 @@ import { ExplorerDialog } from "./components/ExplorerDialog";
 import { ExportDialog } from "./components/ExportDialog";
 import { CleanupDialog } from "./components/CleanupDialog";
 import { SuiteDialog } from "./components/SuiteDialog";
+import { AndroidDialog } from "./components/AndroidDialog";
 import type { ScanReport } from "./types";
 
 const SIN_EQUIPO = "sin-equipo";
@@ -21,6 +22,7 @@ export default function App() {
   const engine = useEngine();
   const [selected, setSelected] = useState<string | null>(null);
   const [deepDialog, setDeepDialog] = useState(false);
+  const [androidDialog, setAndroidDialog] = useState(false);
   const [exportDialog, setExportDialog] = useState(false);
   const [explorer, setExplorer] = useState(false);
   const [cleanupDialog, setCleanupDialog] = useState(false);
@@ -43,6 +45,11 @@ export default function App() {
   // Ejecuciones sobre un caso ya adquirido, sin equipo conectado.
   const caseRun = engine.scanProgress[SIN_EQUIPO];
   const caseReport = engine.scanReports[SIN_EQUIPO];
+  const androidKey = (o: Record<string, unknown>) => Object.keys(o).find((k) => k.startsWith("android:"));
+  const androidRunKey = androidKey(engine.scanProgress);
+  const androidRun = androidRunKey ? engine.scanProgress[androidRunKey] : undefined;
+  const androidRepKey = androidKey(engine.scanReports);
+  const androidReport = androidRepKey ? engine.scanReports[androidRepKey] : undefined;
 
   const results = (r: ScanReport) => (
     <ScanResults
@@ -56,7 +63,9 @@ export default function App() {
       onOpenViewer={r.kind === "suite" && r.output_dir ? () => engine.openViewer(r.output_dir!) : undefined}
       onOpenCase={r.output_dir ? () => engine.reveal(r.output_dir!) : undefined}
       onRescan={() =>
-        r.kind === "suite"
+        r.kind === "android"
+          ? setAndroidDialog(true)
+          : r.kind === "suite"
           ? setSuite({ mode: "custom", withDevice: r.udid !== SIN_EQUIPO })
           : r.kind === "deep"
             ? setDeepDialog(true)
@@ -92,6 +101,10 @@ export default function App() {
           start={engine.startDeepExtraction}
           onClose={() => setDeepDialog(false)}
         />
+      )}
+
+      {androidDialog && (
+        <AndroidDialog load={engine.getAndroidDevices} start={engine.startAndroidScan} onClose={() => setAndroidDialog(false)} />
       )}
 
       {suite && (
@@ -165,6 +178,9 @@ export default function App() {
                 >
                   Análisis SIM / eSIM
                 </button>
+                <button className="btn-ghost" disabled={!ready || !!androidRun} onClick={() => setAndroidDialog(true)}>
+                  Android
+                </button>
                 <button
                   className="btn-ghost"
                   disabled={!ready || !!caseRun}
@@ -187,6 +203,8 @@ export default function App() {
               </div>
             </div>
 
+            {androidRun && <ScanProgressPanel progress={androidRun} />}
+            {!androidRun && androidReport && results(androidReport)}
             {caseRun && <ScanProgressPanel progress={caseRun} />}
             {!caseRun && caseReport && results(caseReport)}
 

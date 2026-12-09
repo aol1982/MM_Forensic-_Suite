@@ -1,0 +1,152 @@
+"""Cliente ADB de solo lectura.
+
+Ejecuta `adb` siempre con una lista de argumentos (sin intérprete de comandos) y con
+tiempo límite, y valida el número de serie. Solo se aceptan órdenes de consulta.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+import shutil
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+log = logging.getLogger("engine.adb")
+
+SERIAL_RE = re.compile(r"^[A-Za-z0-9._:\-]{1,64}$")
+DEFAULT_TIMEOUT = 60
+MAX_OUTPUT = 20 * 1024 * 1024
+
+# Órdenes de `adb shell` permitidas (primer término). Nada que escriba, instale o borre.
+READ_ONLY_SHELL = {
+    "getprop", "pm", "dumpsys", "settings", "getenforce", "id", "which", "ls", "df", "cat",
+    "uname", "date", "wm", "ip",
+}
+# Subórdenes de `pm` permitidas
+READ_ONLY_PM = {"list", "path", "dump"}
+# `ls`/`cat` limitados a rutas informativas
+SAFE_PATH_RE = re.compile(r"^/(proc/(version|meminfo|cpuinfo)|system/(bin|xbin)/su|sbin/su|system/app/Superuser\.apk)$")
+
+
+class AdbError(Exception):
+    pass
+
+
+@dataclass
+class AdbResult:
+    code: int
+    stdout: str
+    stderr: str = ""
+
+    @property
+    def ok(self) -> bool:
+        return self.code == 0
+
+
+def find_adb() -> str | None:
+    """Busca adb: variable MMFS_ADB, PATH y carpetas habituales del SDK."""
+    explicit = os.environ.get("MMFS_ADB")
+    candidates: list[str] = [explicit] if explicit else []
+    found = shutil.which("adb")
+    if found:
+        candidates.append(found)
+    home = Path.home()
+    names = ("adb.exe",) if sys.platform == "win32" else ("adb",)
+    folders = [
+        home / "Library/Android/sdk/platform-tools", home / "Android/Sdk/platform-tools",
+        home / "AppData/Local/Android/Sdk/platform-tools", Path("/opt/homebrew/bin"), Path("/usr/local/bin"),
+        Path("C:/Program Files/platform-tools"), Path("platform-tools"),
+    ]
+    for folder in folders:
+        for name in names:
+            candidates.append(str(folder / name))
+    for c in candidates:
+        if c and Path(c).is_file() and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+def validate_serial(serial: str) -> str:
+    if not SERIAL_RE.match(serial or ""):
+        raise AdbError("Número de serie no válido")
+    return serial
+
+
+def validate_shell(args: list[str]) -> None:
+    if not args or args[0] not in READ_ONLY_SHELL:
+        raise AdbError(f"Orden no permitida (solo lectura): {args[:1]}")
+    if args[0] == "pm" and (len(args) < 2 or args[1] not in READ_ONLY_PM):
+        raise AdbError("Subcomando de pm no permitido")
+    if args[0] == "settings" and (len(args) < 2 or args[1] not in ("get", "list")):
+        raise AdbError("settings solo admite get/list")
+    if args[0] == "dumpsys" and any(a.startswith("-") and a not in ("-l",) for a in args[1:2]):
+        raise AdbError("Opción de dumpsys no permitida")
+    if args[0] in ("ls", "cat", "which"):
+        paths = [a for a in args[1:] if not a.startswith("-")]
+        if args[0] != "which" and not all(SAFE_PATH_RE.match(p) for p in paths):
+            raise AdbError("Ruta no permitida")
+        if args[0] == "which" and not all(re.fullmatch(r"[a-z0-9_]+", p) for p in paths):
+            raise AdbError("Argumento no permitido")
+
+
+class AdbClient:
+    def __init__(self, adb_path: str | None = None, timeout: int = DEFAULT_TIMEOUT) -> None:
+        self.adb_path = adb_path or find_adb()
+        self.timeout = timeout
+
+    @property
+    def available(self) -> bool:
+        return bool(self.adb_path)
+
+    async def _exec(self, *args: str, timeout: int | None = None) -> AdbResult:
+        if not self.adb_path:
+            raise AdbError("No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB.")
+        proc = await asyncio.create_subprocess_exec(
+            self.adb_path, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(), timeout or self.timeout)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise AdbError(f"adb superó el tiempo límite ({timeout or self.timeout} s)") from None
+        return AdbResult(proc.returncode or 0, out[:MAX_OUTPUT].decode("utf-8", "replace"),
+                         err[:65536].decode("utf-8", "replace"))
+
+    async def devices(self) -> list[dict]:
+        res = await self._exec("devices", "-l", timeout=20)
+        return parse_devices(res.stdout)
+
+    async def shell(self, serial: str, *args: str, timeout: int | None = None) -> AdbResult:
+        validate_serial(serial)
+        validate_shell(list(args))
+        return await self._exec("-s", serial, "shell", *args, timeout=timeout)
+
+    async def version(self) -> str:
+        res = await self._exec("version", timeout=10)
+        return res.stdout.strip().splitlines()[0] if res.stdout.strip() else ""
+
+
+def parse_devices(text: str) -> list[dict]:
+    out: list[dict] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(("List of", "*")):
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        serial, state = parts[0], parts[1]
+        if state not in ("device", "unauthorized", "offline", "recovery", "sideload", "no"):
+            continue
+        extra = dict(p.split(":", 1) for p in parts[2:] if ":" in p)
+        out.append({
+            "serial": serial,
+            "state": "unauthorized" if state == "unauthorized" else ("no permissions" if state == "no" else state),
+            "model": extra.get("model"), "product": extra.get("product"), "device": extra.get("device"),
+            "wireless": bool(re.match(r"^[\d.]+:\d+$", serial)) or "_adb-tls-connect" in serial,
+        })
+    return out

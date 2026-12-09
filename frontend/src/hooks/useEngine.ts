@@ -13,6 +13,7 @@ import type {
   LogEntry,
   LogLevel,
   ScanProgress,
+  AndroidDevices,
   ScanReport,
   SuiteCaseInfo,
   SuiteCatalog,
@@ -305,6 +306,35 @@ export function useEngine() {
     [log],
   );
 
+  const getAndroidDevices = useCallback(async (): Promise<AndroidDevices> => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.get<AndroidDevices>("/api/android/devices");
+  }, []);
+
+  /** Devuelve null si arrancó, o el mensaje de error. */
+  const startAndroidScan = useCallback(
+    async (serial: string): Promise<string | null> => {
+      if (!client.current) return "Motor no disponible";
+      try {
+        const r = await client.current.post<ScanReport>(`/api/android/${encodeURIComponent(serial)}/scan`);
+        setScanReports((prev) => {
+          const next = { ...prev };
+          delete next[r.udid];
+          return next;
+        });
+        setScanProgress((prev) => ({
+          ...prev,
+          [r.udid]: { scan_id: r.scan_id, udid: r.udid, kind: "android", percent: 0, message: "Iniciando análisis Android…", steps: r.steps },
+        }));
+        log("info", "Análisis Android iniciado", "android");
+        return null;
+      } catch (e) {
+        return String(e).replace(/^Error:\s*/, "");
+      }
+    },
+    [log],
+  );
+
   const getBackupEncryption = useCallback(async (udid: string) => {
     if (!client.current) throw new Error("Motor no disponible");
     return client.current.get<BackupEncryptionStatus>(`/api/devices/${encodeURIComponent(udid)}/backup-encryption`);
@@ -481,6 +511,8 @@ export function useEngine() {
     scanReports,
     startQuickScan,
     startSimScan,
+    getAndroidDevices,
+    startAndroidScan,
     getBackupEncryption,
     exportReport,
     getExportDir,

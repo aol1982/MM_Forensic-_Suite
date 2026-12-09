@@ -62,7 +62,7 @@ function FindingCard({ f }: { f: Finding }) {
   );
 }
 
-type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "steps" | "sim";
+type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "steps" | "sim" | "android";
 
 interface Props {
   report: ScanReport;
@@ -92,7 +92,14 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
   const deep = report.kind === "deep" || report.kind === "suite";
   const suite = report.kind === "suite";
   const isSim = report.kind === "sim";
-  const tabs: { id: Tab; label: string; count?: number }[] = isSim
+  const isAndroid = report.kind === "android";
+  const tabs: { id: Tab; label: string; count?: number }[] = isAndroid
+    ? [
+        { id: "findings", label: "Hallazgos", count: report.findings.length },
+        { id: "android", label: "Equipo" },
+        { id: "apps", label: "Aplicaciones", count: report.apps.filter((a) => a.origin !== "system").length },
+      ]
+    : isSim
     ? [
         { id: "findings", label: "Hallazgos", count: report.findings.length },
         { id: "sim", label: "Líneas SIM / eSIM", count: report.sim?.lines.length ?? 0 },
@@ -117,7 +124,7 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
     <section className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-ink-700/70 px-5 py-3">
         <h2 className="panel-title">
-          {isSim ? "Resultados del análisis SIM / eSIM" : suite ? "Resultados de MM Forensic Suite" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}
+          {isAndroid ? "Resultados del análisis Android" : isSim ? "Resultados del análisis SIM / eSIM" : suite ? "Resultados de MM Forensic Suite" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}
         </h2>
         <div className="flex items-center gap-3">
           <span className="font-mono text-[11px] text-slate-500">
@@ -315,6 +322,36 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
                 <p className="mt-1 font-mono text-[11px] text-slate-400">
                   ICCID {ln.iccid ?? "—"} · IMSI {ln.imsi ?? "—"} · Número {ln.phone_number ?? "—"} · MCC/MNC {ln.mcc ?? "—"}/{ln.mnc ?? "—"}
                 </p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "android" && report.android && (
+          <div className="selectable space-y-3 font-mono text-[12px] text-slate-300">
+            <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+              <span>Fabricante: {report.android.manufacturer ?? "—"}</span>
+              <span>Modelo: {report.android.model ?? "—"}</span>
+              <span>Android: {report.android.android_version ?? "—"} (SDK {report.android.sdk ?? "—"})</span>
+              <span>Parche de seguridad: {report.android.security_patch ?? "—"}</span>
+              <span>Arranque verificado: {report.android.verified_boot ?? "—"}</span>
+              <span>SELinux: {report.android.selinux ?? "—"}</span>
+              <span>Cifrado: {report.android.encryption ?? "—"}</span>
+              <span>SIM: {report.android.sim_state ?? "—"} · {report.android.operator ?? "—"}</span>
+              <span>Conexión: {report.android.wireless ? "Wi-Fi" : "USB"}</span>
+            </div>
+            {(
+              [
+                ["Servicios de accesibilidad", report.android.accessibility_services],
+                ["Acceso a notificaciones", report.android.notification_listeners],
+                ["Administradores del dispositivo", report.android.device_admins],
+              ] as [string, string[]][]
+            ).map(([label, list]) => (
+              <div key={label}>
+                <p className="text-slate-400">{label} ({list.length})</p>
+                {list.map((c) => (
+                  <p key={c} className="pl-3 text-slate-200">{c}</p>
+                ))}
               </div>
             ))}
           </div>

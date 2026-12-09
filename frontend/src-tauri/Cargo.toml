@@ -1,6 +1,6 @@
 [package]
 name = "mm-forensic-suite"
-version = "1.1.0"
+version = "1.2.0"
 description = "MM Forensic Suite: extracción y análisis forense de iPhone y iPad"
 authors = ["Alfredo Molina, MM Consulting"]
 license-file = "../../LICENSE"

@@ -118,6 +118,15 @@ Se generan en GitHub Actions (`.github/workflows/instaladores.yml`) para macOS A
   mvt, jailbreak/permisos, apps y perfiles, SIM/eSIM, sysdiagnose). API: `POST /api/devices/{udid}/sim-scan` y
   `components` en `/deep-extraction`.
 
+## Módulo Android (ADB, solo lectura)
+
+Reescritura en Python del extractor ADB: no usa intérprete de comandos, valida el número de serie, solo permite órdenes
+de consulta (lista blanca), aplica tiempo límite y guarda la salida cruda de cada consulta con SHA-256 y hora de
+Honduras (UTC-06:00). Revisa seguridad del sistema (arranque verificado, SELinux, cifrado, parche, root), apps
+(IoC, orígenes desconocidos, señales de vigilancia), servicios de accesibilidad, acceso a notificaciones,
+administradores del dispositivo, proxy/DNS/depuración y estado de la SIM. Necesita Android Platform-Tools (`adb`) o
+`MMFS_ADB`. Sin root no puede leer los chats de otras apps. API: `GET /api/android/devices`, `POST /api/android/{serial}/scan`.
+
 ## Autoría, términos de uso y terceros
 
 © 2026 **Alfredo Molina**, MM Consulting. Términos en [LICENSE](LICENSE). Los componentes de terceros conservan sus propias licencias: [docs/AVISO_TERCEROS.md](docs/AVISO_TERCEROS.md).

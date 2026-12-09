@@ -86,7 +86,7 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
 
     d = report.device
     kind = {"deep": "Extracción profunda", "sim": "Análisis de SIM y eSIM",
-            "suite": "Ejecución de MM Forensic Suite"}.get(report.kind, "Escaneo rápido")
+            "suite": "Ejecución de MM Forensic Suite", "android": "Análisis de equipo Android (ADB)"}.get(report.kind, "Escaneo rápido")
     story: list = [
         Paragraph("Informe de auditoría forense", h1),
         Paragraph(_txt(f"{kind} de dispositivo iOS/iPadOS · ID {report.scan_id}"), small),
@@ -196,6 +196,20 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
     elif report.kind in ("deep", "suite"):
         story += [Paragraph("Indicadores de compromiso utilizados", h2),
                   Paragraph("No se pudo documentar qué indicadores se usaron en este análisis.", small)]
+
+    an = report.android
+    if an is not None:
+        story.append(Paragraph("Equipo Android", h2))
+        story.append(kv_table([
+            ("Fabricante / modelo", f"{an.manufacturer or '-'} {an.model or ''}"),
+            ("Android / SDK", f"{an.android_version or '-'} / {an.sdk or '-'}"),
+            ("Parche de seguridad", an.security_patch), ("Arranque verificado", an.verified_boot),
+            ("SELinux", an.selinux), ("Cifrado", an.encryption), ("Número de serie", an.serial),
+            ("Conexión", "Wi-Fi" if an.wireless else "USB"),
+            ("Accesibilidad", ", ".join(an.accessibility_services) or "ninguno"),
+            ("Acceso a notificaciones", ", ".join(an.notification_listeners) or "ninguno"),
+            ("Administradores", ", ".join(an.device_admins) or "ninguno"),
+        ]))
 
     sim = report.sim
     if sim is not None:
