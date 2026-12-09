@@ -84,7 +84,7 @@ class Finding(BaseModel):
     severity: Severity
     category: Literal[
         "apps", "profiles", "mdm", "certificates", "crashes", "shutdown", "iocs",
-        "backup", "mvt", "sysdiagnose", "integrity", "permissions",
+        "backup", "mvt", "sysdiagnose", "integrity", "permissions", "sim",
     ]
     title: str
     detail: str
@@ -125,6 +125,36 @@ class StepStatus(BaseModel):
     detail: str = ""
 
 
+class SimLine(BaseModel):
+    """Una línea celular del equipo: SIM física o eSIM."""
+    slot: str = "Desconocida"
+    kind: Literal["physical", "esim", "unknown"] = "unknown"
+    iccid: str | None = None
+    imsi: str | None = None
+    phone_number: str | None = None
+    carrier: str | None = None
+    carrier_bundle: str | None = None
+    mcc: str | None = None
+    mnc: str | None = None
+    gid1: str | None = None
+    status: str | None = None
+
+
+class SimInfo(BaseModel):
+    has_cellular: bool | None = None
+    imei: str | None = None
+    imei2: str | None = None
+    meid: str | None = None
+    eid: str | None = None
+    baseband_version: str | None = None
+    baseband_serial: str | None = None
+    sim_status: str | None = None
+    sim_tray_status: str | None = None
+    lines: list[SimLine] = Field(default_factory=list)
+    raw: dict = Field(default_factory=dict, description="Valores originales leídos del equipo")
+    history: list[dict] = Field(default_factory=list, description="Auditorías previas del mismo equipo")
+
+
 class IocSource(BaseModel):
     """Paquete STIX2 de indicadores contra el que se comparó el análisis."""
     name: str
@@ -139,7 +169,7 @@ class IocSource(BaseModel):
 
 class ScanReport(BaseModel):
     scan_id: str
-    kind: Literal["quick", "deep"] = "quick"
+    kind: Literal["quick", "deep", "sim"] = "quick"
     udid: str
     device: DeviceInfo | None = None
     started_at: str
@@ -149,6 +179,7 @@ class ScanReport(BaseModel):
     ioc_status: str = ""
     ioc_sources: list[IocSource] = Field(default_factory=list)
     ioc_update: str = ""
+    sim: SimInfo | None = None
     steps: list[StepStatus] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     apps: list[AppRecord] = Field(default_factory=list)
@@ -180,6 +211,10 @@ class ScanReport(BaseModel):
 
 class DeepExtractionRequest(BaseModel):
     password: str | None = Field(default=None, description="Contraseña de respaldo existente del equipo")
+    components: list[str] | None = Field(
+        default=None,
+        description="Elementos a extraer: backup, mvt, analysis, device, sim, sysdiagnose. Vacío = todo",
+    )
 
 
 class BackupEncryptionStatus(BaseModel):

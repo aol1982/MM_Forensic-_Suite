@@ -111,6 +111,13 @@ export default function App() {
                 >
                   {scanning ? `Escaneando… ${scanning.percent}%` : "Escaneo rápido"}
                 </button>
+                <button
+                  className="btn-ghost"
+                  disabled={!canScan}
+                  onClick={() => device && engine.startSimScan(device.udid)}
+                >
+                  Análisis SIM / eSIM
+                </button>
                 <button className="btn-primary" disabled={!canScan} onClick={() => setDeepDialog(true)}>
                   Extracción profunda
                 </button>
@@ -142,7 +149,11 @@ export default function App() {
                     onCleanup={() => setCleanupDialog(true)}
                     onExplore={() => setExplorer(true)}
                     onRescan={() =>
-                      report.kind === "deep" ? setDeepDialog(true) : engine.startQuickScan(report.udid)
+                      report.kind === "deep"
+                        ? setDeepDialog(true)
+                        : report.kind === "sim"
+                          ? engine.startSimScan(report.udid)
+                          : engine.startQuickScan(report.udid)
                     }
                   />
                 )}
@@ -152,7 +163,7 @@ export default function App() {
 
           <LiveLog logs={engine.logs} onClear={engine.clearLogs} />
           <p className="pb-2 text-center font-mono text-[11px] text-slate-600">
-            © 2026 Alfredo Molina · Uso bajo responsabilidad del usuario
+            © 2026 Alfredo Molina, MM Consulting · Uso bajo responsabilidad del usuario
           </p>
         </div>
       </main>

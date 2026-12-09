@@ -281,6 +281,27 @@ export function useEngine() {
     [log],
   );
 
+  const startSimScan = useCallback(
+    async (udid: string) => {
+      if (!client.current) return;
+      try {
+        const r = await client.current.post<ScanReport>(`/api/devices/${encodeURIComponent(udid)}/sim-scan`);
+        setScanReports((prev) => {
+          const next = { ...prev };
+          delete next[udid];
+          return next;
+        });
+        setScanProgress((prev) => ({
+          ...prev,
+          [udid]: { scan_id: r.scan_id, udid, kind: "sim", percent: 0, message: "Iniciando análisis de SIM…", steps: r.steps },
+        }));
+      } catch (e) {
+        log("error", `No se pudo iniciar el análisis de SIM: ${String(e)}`, "sim");
+      }
+    },
+    [log],
+  );
+
   const getBackupEncryption = useCallback(async (udid: string) => {
     if (!client.current) throw new Error("Motor no disponible");
     return client.current.get<BackupEncryptionStatus>(`/api/devices/${encodeURIComponent(udid)}/backup-encryption`);
@@ -288,12 +309,12 @@ export function useEngine() {
 
   /** Devuelve null si arrancó, o el mensaje de error para mostrarlo en el diálogo. */
   const startDeepExtraction = useCallback(
-    async (udid: string, password?: string): Promise<string | null> => {
+    async (udid: string, password?: string, components?: string[]): Promise<string | null> => {
       if (!client.current) return "Motor no disponible";
       try {
         const r = await client.current.post<ScanReport>(
           `/api/devices/${encodeURIComponent(udid)}/deep-extraction`,
-          { password: password || null },
+          { password: password || null, components: components ?? null },
         );
         setScanReports((prev) => {
           const next = { ...prev };
@@ -407,6 +428,7 @@ export function useEngine() {
     scanProgress,
     scanReports,
     startQuickScan,
+    startSimScan,
     getBackupEncryption,
     exportReport,
     getExportDir,

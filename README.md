@@ -172,6 +172,18 @@ sha256sum -c informe_<scan_id>.sha256                                       # Li
 - **Dónde se guardan los informes:** por defecto en `Documentos/iOS Info Extrac/Informes/<ID>`; al exportar se puede elegir otra carpeta.
 - **Explorador de la copia (solo lectura):** vistas rápidas (mensajes, contactos, llamadas, Safari, Wi-Fi…), búsqueda de archivos por dominio, tablas de cualquier base SQLite, plist y resultados de mvt. Contiene datos personales: usa la Limpieza segura al terminar.
 
+## Módulo SIM / eSIM y extracción selectiva
+
+- **Análisis SIM / eSIM** (botón propio, o como parte de la extracción profunda): lee por USB IMEI, EID del eUICC,
+  banda base y las líneas (SIM física y eSIM), valida los dígitos de control (Luhn), contrasta IMSI y MCC, revisa
+  perfiles de red celular y compara con la auditoría anterior del mismo equipo para avisar de cambios de SIM o de
+  IMEI. El historial local guarda solo huellas SHA-256 y valores enmascarados. Los desvíos de llamadas, el PIN y la
+  lista completa de planes eSIM no se pueden leer por USB: el informe incluye la lista de comprobaciones manuales.
+  Un equipo solo Wi-Fi (p. ej. iPad12,1) informa «sin módem celular».
+- **Extracción selectiva**: el diálogo de extracción profunda permite elegir todo o por separado: copia y descifrado,
+  mvt, jailbreak/permisos, apps y perfiles, SIM/eSIM y sysdiagnose. mvt y el análisis de la copia requieren la copia.
+  API: `POST /api/devices/{udid}/sim-scan` y `components` en `/deep-extraction`.
+
 ## Autoría y términos de uso
 
-© 2026 **Alfredo Molina**. Todos los derechos reservados. El uso de la aplicación queda bajo la responsabilidad del usuario, que debe contar con la autorización del propietario del dispositivo y cumplir la normativa aplicable. Consulta los términos completos en [LICENSE](LICENSE).
+© 2026 **Alfredo Molina, MM Consulting**. Todos los derechos reservados. El uso de la aplicación queda bajo la responsabilidad del usuario, que debe contar con la autorización del propietario del dispositivo y cumplir la normativa aplicable. Consulta los términos completos en [LICENSE](LICENSE).

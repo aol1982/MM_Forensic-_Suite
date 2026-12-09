@@ -62,7 +62,7 @@ function FindingCard({ f }: { f: Finding }) {
   );
 }
 
-type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs";
+type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "sim";
 
 interface Props {
   report: ScanReport;
@@ -88,7 +88,13 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }
   );
 
   const deep = report.kind === "deep";
-  const tabs: { id: Tab; label: string; count?: number }[] = deep
+  const isSim = report.kind === "sim";
+  const tabs: { id: Tab; label: string; count?: number }[] = isSim
+    ? [
+        { id: "findings", label: "Hallazgos", count: report.findings.length },
+        { id: "sim", label: "Líneas SIM / eSIM", count: report.sim?.lines.length ?? 0 },
+      ]
+    : deep
     ? [
         { id: "findings", label: "Hallazgos", count: report.findings.length },
         { id: "modules", label: "Módulos mvt", count: report.mvt_modules.length },
@@ -106,7 +112,7 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }
   return (
     <section className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-ink-700/70 px-5 py-3">
-        <h2 className="panel-title">{deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}</h2>
+        <h2 className="panel-title">{isSim ? "Resultados del análisis SIM / eSIM" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}</h2>
         <div className="flex items-center gap-3">
           <span className="font-mono text-[11px] text-slate-500">
             ID {report.scan_id} · {report.ioc_status}
@@ -268,6 +274,35 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }
               ))}
             </div>
           ))}
+
+        {tab === "sim" && report.sim && (
+          <div className="selectable space-y-3">
+            <div className="grid gap-x-6 gap-y-1 font-mono text-[12px] text-slate-300 sm:grid-cols-2">
+              <span>Módem celular: {report.sim.has_cellular === null ? "—" : report.sim.has_cellular ? "sí" : "no"}</span>
+              <span>IMEI: {report.sim.imei ?? "—"}</span>
+              <span>IMEI 2: {report.sim.imei2 ?? "—"}</span>
+              <span>MEID: {report.sim.meid ?? "—"}</span>
+              <span>EID (eUICC): {report.sim.eid ?? "—"}</span>
+              <span>Banda base: {report.sim.baseband_version ?? "—"}</span>
+              <span>Estado SIM: {report.sim.sim_status ?? "—"}</span>
+              <span>Bandeja SIM: {report.sim.sim_tray_status ?? "—"}</span>
+            </div>
+            {report.sim.lines.length === 0 && (
+              <p className="text-sm text-slate-400">El equipo no entregó datos de ninguna línea.</p>
+            )}
+            {report.sim.lines.map((ln, i) => (
+              <div key={i} className="rounded-lg border border-ink-700/60 bg-ink-850/60 px-4 py-3">
+                <p className="text-sm text-white">
+                  {ln.slot} · {ln.kind === "esim" ? "eSIM" : ln.kind === "physical" ? "SIM física" : "tipo no determinado"}
+                  <span className="font-mono text-xs text-slate-500"> · {ln.carrier ?? ln.carrier_bundle ?? "operadora desconocida"}</span>
+                </p>
+                <p className="mt-1 font-mono text-[11px] text-slate-400">
+                  ICCID {ln.iccid ?? "—"} · IMSI {ln.imsi ?? "—"} · Número {ln.phone_number ?? "—"} · MCC/MNC {ln.mcc ?? "—"}/{ln.mnc ?? "—"}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
 
         {tab === "modules" && (
           <div className="selectable grid gap-1 font-mono text-[12px] text-slate-400 sm:grid-cols-2 lg:grid-cols-3">

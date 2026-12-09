@@ -174,9 +174,36 @@ export interface TablePage {
   offset: number;
 }
 
+export interface SimLine {
+  slot: string;
+  kind: "physical" | "esim" | "unknown";
+  iccid: string | null;
+  imsi: string | null;
+  phone_number: string | null;
+  carrier: string | null;
+  carrier_bundle: string | null;
+  mcc: string | null;
+  mnc: string | null;
+  gid1: string | null;
+  status: string | null;
+}
+
+export interface SimInfo {
+  has_cellular: boolean | null;
+  imei: string | null;
+  imei2: string | null;
+  meid: string | null;
+  eid: string | null;
+  baseband_version: string | null;
+  baseband_serial: string | null;
+  sim_status: string | null;
+  sim_tray_status: string | null;
+  lines: SimLine[];
+}
+
 export interface ScanReport {
   scan_id: string;
-  kind: "quick" | "deep";
+  kind: "quick" | "deep" | "sim";
   udid: string;
   device: DeviceInfo | null;
   started_at: string;
@@ -186,6 +213,7 @@ export interface ScanReport {
   ioc_status: string;
   ioc_update: string;
   ioc_sources: IocSource[];
+  sim: SimInfo | null;
   steps: StepStatus[];
   findings: Finding[];
   apps: AppRecord[];
@@ -202,7 +230,7 @@ export interface ScanReport {
 export interface ScanProgress {
   scan_id: string;
   udid: string;
-  kind?: "quick" | "deep";
+  kind?: "quick" | "deep" | "sim";
   percent: number;
   message: string;
   steps: StepStatus[];

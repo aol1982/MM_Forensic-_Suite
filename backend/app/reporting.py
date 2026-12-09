@@ -85,7 +85,7 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
     sev_colors = {k: colors.HexColor(v) for k, v in sev_hex.items()}
 
     d = report.device
-    kind = "Extracción profunda" if report.kind == "deep" else "Escaneo rápido"
+    kind = {"deep": "Extracción profunda", "sim": "Análisis de SIM y eSIM"}.get(report.kind, "Escaneo rápido")
     story: list = [
         Paragraph("Informe de auditoría forense", h1),
         Paragraph(_txt(f"{kind} de dispositivo iOS/iPadOS · ID {report.scan_id}"), small),
@@ -195,6 +195,26 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
     elif report.kind == "deep":
         story += [Paragraph("Indicadores de compromiso utilizados", h2),
                   Paragraph("No se pudo documentar qué indicadores se usaron en este análisis.", small)]
+
+    sim = report.sim
+    if sim is not None:
+        story.append(Paragraph("SIM física y eSIM", h2))
+        story.append(kv_table([
+            ("Módem celular", {True: "Sí", False: "No", None: "Sin determinar"}[sim.has_cellular]),
+            ("IMEI", sim.imei), ("IMEI 2", sim.imei2), ("MEID", sim.meid),
+            ("EID (eUICC)", sim.eid), ("Banda base", sim.baseband_version),
+            ("Estado de la SIM", sim.sim_status), ("Bandeja SIM", sim.sim_tray_status),
+        ]))
+        for ln in sim.lines:
+            tipo = {"physical": "SIM física", "esim": "eSIM"}.get(ln.kind, "Tipo no determinado")
+            story += [Spacer(1, 4), kv_table([
+                (f"{ln.slot} ({tipo})", ln.carrier or ln.carrier_bundle), ("ICCID", ln.iccid), ("IMSI", ln.imsi),
+                ("Número", ln.phone_number), ("MCC / MNC", f"{ln.mcc or '-'} / {ln.mnc or '-'}"),
+                ("Estado", ln.status),
+            ])]
+        story.append(Paragraph(
+            "Los datos son los que el equipo entrega por USB. Los desvíos de llamadas, el PIN y la lista de planes "
+            "eSIM se verifican en el equipo y con la operadora.", small))
 
     if report.mvt_modules:
         story += [Paragraph(_txt(f"Módulos de mvt-ios ejecutados ({len(report.mvt_modules)})"), h2),

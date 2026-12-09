@@ -65,6 +65,31 @@ class DeviceServices:
             apps = {a.get("CFBundleIdentifier", str(i)): a for i, a in enumerate(apps)}
         return dict(apps or {})
 
+    # ------------------------------------------------------------ SIM / eSIM
+    async def sim_values(self) -> dict:
+        """Valores de lockdown y MobileGestalt relacionados con módem, SIM y eSIM."""
+        from .sim_scanner import MOBILEGESTALT_KEYS, SIM_KEY_RE
+
+        values: dict = {}
+        try:
+            values = dict(getattr(self.lockdown, "all_values", None) or {})
+        except Exception as exc:
+            log.warning("No se pudieron leer los valores del equipo: %s", exc)
+        product_type = values.get("ProductType")
+        related = {k: v for k, v in values.items() if SIM_KEY_RE.search(str(k))}
+
+        gestalt: dict = {}
+        try:
+            from pymobiledevice3.services.diagnostics import DiagnosticsService
+
+            diag = DiagnosticsService(lockdown=self.lockdown)
+            result = await _call(diag.mobilegestalt, keys=MOBILEGESTALT_KEYS)
+            if isinstance(result, dict):
+                gestalt = {k: v for k, v in result.items() if v is not None and k != "MobileGestaltDeprecated"}
+        except Exception as exc:  # iOS 17.4+ restringe MobileGestalt
+            log.info("MobileGestalt no disponible para la SIM: %s", exc)
+        return {"lockdown": related, "mobilegestalt": gestalt, "product_type": product_type}
+
     # ---------------------------------------------------------- perfiles
     async def profiles(self) -> dict:
         from pymobiledevice3.services.mobile_config import MobileConfigService

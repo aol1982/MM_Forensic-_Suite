@@ -2,10 +2,19 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import type { BackupEncryptionStatus, DeviceInfo } from "../types";
 import { formatBytes } from "../lib/format";
 
+const OPTIONS: { id: string; label: string; hint: string }[] = [
+  { id: "backup", label: "Copia de seguridad y descifrado", hint: "Mensajes, historial, fotos y datos de apps (la más pesada)" },
+  { id: "mvt", label: "Análisis mvt-ios con indicadores", hint: "Requiere la copia" },
+  { id: "analysis", label: "Jailbreak y permisos inusuales", hint: "Requiere la copia" },
+  { id: "device", label: "Apps, perfiles y registros de fallos", hint: "Lectura directa del equipo" },
+  { id: "sim", label: "SIM física y eSIM", hint: "IMEI, EID, líneas y cambios entre auditorías" },
+  { id: "sysdiagnose", label: "Sysdiagnose y shutdown.log", hint: "Pide pulsar los botones del equipo; tarda hasta 10 minutos" },
+];
+
 interface Props {
   device: DeviceInfo;
   load: (udid: string) => Promise<BackupEncryptionStatus>;
-  start: (udid: string, password?: string) => Promise<string | null>;
+  start: (udid: string, password?: string, components?: string[]) => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -15,6 +24,7 @@ export function DeepExtractionDialog({ device, load, start, onClose }: Props) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [chosen, setChosen] = useState<Set<string>>(new Set(OPTIONS.map((o) => o.id)));
 
   useEffect(() => {
     load(device.udid)
@@ -22,13 +32,31 @@ export function DeepExtractionDialog({ device, load, start, onClose }: Props) {
       .catch((e) => setError(String(e).replace(/^Error:\s*/, "")));
   }, [device.udid, load]);
 
-  const needsPassword = status?.will_encrypt === true;
-  const canStart = !!status && consent && !busy && (!needsPassword || password.length > 0);
+  const withBackup = chosen.has("backup") || chosen.has("mvt") || chosen.has("analysis");
+  const needsPassword = status?.will_encrypt === true && withBackup;
+  const canStart = !!status && consent && !busy && chosen.size > 0 && (!needsPassword || password.length > 0);
+  const allChosen = chosen.size === OPTIONS.length;
+
+  const toggle = (id: string) =>
+    setChosen((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+        if (id === "backup") {
+          next.delete("mvt");
+          next.delete("analysis");
+        }
+      } else {
+        next.add(id);
+        if (id === "mvt" || id === "analysis") next.add("backup");
+      }
+      return next;
+    });
 
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const err = await start(device.udid, needsPassword ? password : undefined);
+    const err = await start(device.udid, needsPassword ? password : undefined, allChosen ? undefined : [...chosen]);
     setBusy(false);
     if (err) setError(err);
     else onClose();
@@ -49,8 +77,35 @@ export function DeepExtractionDialog({ device, load, start, onClose }: Props) {
 
           {status && (
             <>
+              <div className="space-y-2 rounded-lg border border-ink-700/60 bg-ink-850/60 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-white">¿Qué quieres extraer?</p>
+                  <button
+                    type="button"
+                    className="text-xs text-probe hover:underline"
+                    onClick={() => setChosen(allChosen ? new Set() : new Set(OPTIONS.map((o) => o.id)))}
+                  >
+                    {allChosen ? "Quitar todo" : "Seleccionar todo"}
+                  </button>
+                </div>
+                {OPTIONS.map((o) => (
+                  <label key={o.id} className="flex cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={chosen.has(o.id)}
+                      onChange={() => toggle(o.id)}
+                      className="mt-0.5 h-4 w-4 accent-[var(--color-probe)]"
+                    />
+                    <span>
+                      {o.label}
+                      <span className="block text-xs text-slate-500">{o.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+
               <p>
-                Se creará una <b className="text-white">copia de seguridad cifrada</b> del equipo en esta
+                Con todo seleccionado se creará una <b className="text-white">copia de seguridad cifrada</b> del equipo en esta
                 computadora, se descifrará y se analizará con mvt-ios. Al final podrás generar un
                 <b className="text-white"> sysdiagnose</b> para revisar shutdown.log.
               </p>

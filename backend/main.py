@@ -1,5 +1,5 @@
 """Motor forense local (sidecar de la interfaz de escritorio).
-Copyright (c) 2026 Alfredo Molina. Todos los derechos reservados.
+Copyright (c) 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
 
 Uso:
     python main.py                     # puerto libre, token aleatorio o FE_TOKEN
@@ -36,7 +36,7 @@ from app.backup_reader import BackupReader, BackupReaderError, list_mvt_results,
 from app.config import ALLOWED_ORIGINS, Settings, default_reports_dir
 from app.device_scanner import DeviceScanner, DeviceScannerError
 from app.cleanup import disk_encryption_status, list_targets, secure_delete
-from app.deep_extraction import DeepExtraction, disk_requirements
+from app.deep_extraction import DeepExtraction, DeepExtractionError, disk_requirements
 from app.device_services import DeviceServices
 from app.elevation import TunnelManager, run_tunneld_blocking
 from app.host_env import collect_host_environment
@@ -54,6 +54,7 @@ from app.models import (
     TunnelStatus,
 )
 from app.quick_scan import QuickScan
+from app.sim_scanner import SimScan
 from app.reporting import export_report
 from app.security import build_token_dependency, verify_ws_token
 from app.ws_manager import ConnectionManager, WebSocketLogHandler
@@ -184,6 +185,31 @@ def create_app(settings: Settings) -> FastAPI:
         running[udid] = asyncio.create_task(runner(), name=f"quick-scan-{udid}")
         return scan.report
 
+    @app.post("/api/devices/{udid}/sim-scan", response_model=ScanReport, dependencies=auth)
+    async def start_sim_scan(udid: str) -> ScanReport:
+        device = await _trusted_device(udid)
+        scan = SimScan(udid, settings.work_dir, DeviceServices, device=device)
+        scans[scan.report.scan_id] = scan.report
+
+        async def progress(report: ScanReport, percent: int, message: str) -> None:
+            await manager.broadcast("scan_progress", {
+                "scan_id": report.scan_id,
+                "udid": report.udid,
+                "kind": report.kind,
+                "percent": percent,
+                "message": message,
+                "steps": [st.model_dump() for st in report.steps],
+            })
+
+        async def runner() -> None:
+            log.info("Análisis de SIM/eSIM iniciado (%s)", scan.report.scan_id)
+            report = await scan.run(progress)
+            log.info("Análisis de SIM/eSIM terminado: %d hallazgos", len(report.findings))
+            await manager.broadcast("scan_finished", report.model_dump(mode="json"))
+
+        running[udid] = asyncio.create_task(runner(), name=f"sim-scan-{udid}")
+        return scan.report
+
     @app.get("/api/devices/{udid}/backup-encryption", response_model=BackupEncryptionStatus, dependencies=auth)
     async def backup_encryption(udid: str) -> BackupEncryptionStatus:
         device = await _trusted_device(udid)
@@ -198,11 +224,16 @@ def create_app(settings: Settings) -> FastAPI:
     async def start_deep_extraction(udid: str, body: DeepExtractionRequest) -> ScanReport:
         device = await _trusted_device(udid)
         host = await asyncio.to_thread(collect_host_environment, settings)
-        problem = disk_requirements(host.disk_free, device)
+        wants_backup = not body.components or bool(set(body.components) & {"backup", "mvt", "analysis"})
+        problem = disk_requirements(host.disk_free, device) if wants_backup else None
         if problem:
             raise HTTPException(507, problem)
 
-        job = DeepExtraction(udid, settings.work_dir, DeviceServices, password=body.password, device=device)
+        try:
+            job = DeepExtraction(udid, settings.work_dir, DeviceServices, password=body.password, device=device,
+                                 components=body.components)
+        except DeepExtractionError as exc:
+            raise HTTPException(400, str(exc)) from exc
         scans[job.report.scan_id] = job.report
         deep_jobs[job.report.scan_id] = job
 
@@ -557,7 +588,7 @@ def selfcheck() -> int:
         "reportlab.platypus",
         "app.device_scanner",
         "app.deep_extraction",
-        "app.reporting",
+        "app.reporting", "app.sim_scanner",
     ]
     failed = 0
     configure_tls()

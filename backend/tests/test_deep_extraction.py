@@ -4,7 +4,7 @@ import io
 import json
 import tarfile
 
-from app.deep_extraction import DeepExtraction, disk_requirements, parse_mvt_results
+from app.deep_extraction import DeepExtraction, DeepExtractionError, disk_requirements, parse_mvt_results
 from app.models import DeviceInfo
 from test_quick_scan import SHUTDOWN_LOG, FakeIocs
 
@@ -217,3 +217,35 @@ def test_removal_failure_leaves_the_password_in_the_report(tmp_path):
     assert any("Contraseña de respaldo temporal" in f.title for f in report.findings)
     assert len([f for f in report.findings if "Contraseña de respaldo temporal" in f.title]) == 1
     assert report.notes and "contraseña" in report.notes[0]
+
+
+def test_components_only_device_and_sim(tmp_path):
+    import asyncio as _a
+
+    class Svc(FakeBackupServices):
+        async def sim_values(self):
+            return {"lockdown": {}, "mobilegestalt": {}}
+
+    async def progress(*_):
+        pass
+
+    job = DeepExtraction("UDID", tmp_path, lambda u: Svc(u), iocs=FakeIocs(),
+                         command_runner=fake_mvt(False), components=["device", "sim"])
+    report = _a.run(job.run(progress))
+    status = {s.id: s.status for s in report.steps}
+    assert status["backup"] == "skipped" and status["mvt"] == "skipped" and status["sysdiagnose"] == "skipped"
+    assert status["device"] == "done" and status["sim"] == "done"
+    assert report.sim is not None
+
+
+def test_components_mvt_forces_backup(tmp_path):
+    job = DeepExtraction("UDID", tmp_path, lambda u: FakeBackupServices(u), iocs=FakeIocs(),
+                         command_runner=fake_mvt(False), components=["mvt"])
+    assert "backup" in job.components and "analysis" not in job.components
+
+
+def test_components_empty_rejected(tmp_path):
+    import pytest
+
+    with pytest.raises(DeepExtractionError):
+        DeepExtraction("UDID", tmp_path, lambda u: FakeBackupServices(u), components=["nada"])
