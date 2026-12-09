@@ -1,0 +1,18 @@
+{# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}Hallazgos{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>★ Hallazgos marcados</h1>
+  <span><a class="btn" href="{{ url_for('informe') }}" target="_blank">Ver informe</a>
+  <a class="btn sec" href="{{ url_for('informe', guardar=1) }}">Guardar informe en Resultados</a></span></div>
+{% set ns = namespace(et=None) %}
+{% for a in filas %}
+  {% if a.etiqueta != ns.et %}{% if not loop.first %}</table>{% endif %}{% set ns.et = a.etiqueta %}
+  <h2 style="font-size:16px;margin:18px 0 6px">{{ a.etiqueta }}</h2>
+  <table class="t"><tr><th>Fecha (UTC-6)</th><th>Tipo</th><th>Contenido</th><th>Nota del perito</th><th></th></tr>{% endif %}
+  <tr><td class="f">{{ a.fecha|fecha }}</td><td><span class="chip">{{ NOMBRE_CAT.get(a.categoria) }}</span><div class="peq">{{ a.titulo }}</div></td>
+    <td class="cont"><span class="pre">{{ (a.contenido or '')[:500] }}</span>{% if a.archivo %}<div class="galeria" style="grid-template-columns:120px">{{ m.medio(a.archivo) }}</div>{% endif %}</td>
+    <td>{{ a.nota }}</td><td><a href="{{ url_for('artefacto', aid=a.id) }}">ⓘ</a></td></tr>
+  {% if loop.last %}</table>{% endif %}
+{% else %}<p class="suave">Aún no hay hallazgos. Use la estrella ☆ en cualquier mensaje, foto o registro para marcarlo.</p>{% endfor %}
+{% endblock %}

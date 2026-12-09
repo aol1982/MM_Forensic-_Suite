@@ -1,0 +1,9 @@
+{# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}Búsqueda{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>Búsqueda en todo el equipo</h1>{% if q %}<span class="suave">{{ '{:,}'.format(total) }} coincidencias{% if total > 500 %} (se muestran 500){% endif %}</span>{% endif %}</div>
+{{ m.filtros(args, url_for('buscar')) }}
+<p class="suave peq noimp">Busca en mensajes, WhatsApp, notas, contactos, navegación, nombres y números. Ignora tildes y mayúsculas; cada palabra se busca como inicio de palabra (p. ej. «transf» encuentra «transferencia»).</p>
+{% if q %}{{ m.tabla(filas, marc) }}{% endif %}
+{% endblock %}

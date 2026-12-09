@@ -1,0 +1,27 @@
+{# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>{{ titulo }}</h1><a class="btn sec" href="{{ url_for('chats', cat=cat) }}">← Conversaciones</a></div>
+<div class="suave peq" style="margin-bottom:8px">{{ NOMBRE_CAT[cat] }} · {{ conv }} · {{ msgs|length }} mensajes · horas en UTC-6</div>
+{% set oculto %}<input type="hidden" name="conv" value="{{ conv }}">{% endset %}
+{{ m.filtros(args, url_for('chat', cat=cat), oculto) }}
+<div class="chatbox">
+{% for a in msgs %}{% set ex = a.extra|extra %}
+  <div data-fila class="msg {{ 'yo' if a.direccion == 'saliente' else 'otro' }} {{ 'elim' if a.eliminado }} {{ 'marc' if a.id in marc }}">
+    {% if a.direccion != 'saliente' %}<div class="quien">{{ a.remitente }}</div>{% endif %}
+    {% if a.archivo %}{{ m.medio(a.archivo) }}{% endif %}
+    {% for adj in ex.get('adjuntos', []) %}{% if not adj.archivo %}<div class="suave peq">📎 {{ adj.nombre or 'adjunto' }} ({{ adj.tipo or '' }}) — no incluido en la copia</div>{% endif %}{% endfor %}
+    <div>{{ a.contenido or '' }}</div>
+    {% if a.latitud %}<div class="peq">📍 <a target="_blank" href="https://www.openstreetmap.org/?mlat={{ a.latitud }}&mlon={{ a.longitud }}#map=17/{{ a.latitud }}/{{ a.longitud }}">{{ '%.6f'|format(a.latitud) }}, {{ '%.6f'|format(a.longitud) }}</a></div>{% endif %}
+    <div class="pie">
+      {% if a.eliminado %}<span class="chip rojo">eliminado</span>{% endif %}
+      {% if ex.editado %}<span class="chip">editado {{ ex.editado|fecha }}</span>{% endif %}
+      {% if ex.anulado_envio %}<span class="chip rojo">envío anulado {{ ex.anulado_envio|fecha }}</span>{% endif %}
+      {{ a.subtipo }} · {{ a.fecha|fecha }}
+      <a href="{{ url_for('artefacto', aid=a.id) }}" title="Detalle">ⓘ</a> {{ m.estrella(a, marc) }}
+    </div>
+  </div>
+{% else %}<div class="suave">Sin mensajes.</div>{% endfor %}
+</div>
+{% endblock %}

@@ -1,4 +1,4 @@
-iOS Info Extrac
+MM Forensic Suite (antes iOS Info Extrac y ForenseApple)
 Copyright (c) 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
 
 TÉRMINOS DE REFERENCIA Y USO
@@ -9,7 +9,7 @@ TÉRMINOS DE REFERENCIA Y USO
    escrita del titular.
 
 2. Uso autorizado. El software se destina a auditorías forenses locales de
-   dispositivos iPhone y iPad. Solo debe usarse sobre dispositivos propios o
+   dispositivos iPhone y iPad, y a su análisis pericial. Solo debe usarse sobre dispositivos propios o
    con la autorización expresa de su propietario.
 
 3. Responsabilidad del usuario. El uso del software queda bajo la exclusiva
@@ -28,6 +28,7 @@ TÉRMINOS DE REFERENCIA Y USO
    imposibilidad de usar el software.
 
 6. Componentes de terceros. El software incluye o utiliza componentes de
-   terceros (entre ellos pymobiledevice3 y Mobile Verification Toolkit) que
-   se rigen por sus propias licencias. Nada de lo aquí dispuesto modifica
-   esas licencias.
+   terceros (entre ellos pymobiledevice3, Mobile Verification Toolkit, el kit
+   sysdiagnose del CERT-UE y macos-UnifiedLogs de Mandiant) que se rigen por
+   sus propias licencias, detalladas en docs/AVISO_TERCEROS.md. Nada de lo
+   aquí dispuesto modifica esas licencias.

@@ -1,0 +1,10 @@
+{# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. #}
+{% extends 'base.html' %}{% import 'macros.html' as m with context %}
+{% block titulo %}{{ NOMBRE_CAT[cat] }}{% endblock %}
+{% block cuerpo %}
+<div class="barra"><h1>{{ NOMBRE_CAT[cat] }}</h1><span class="suave">{{ '{:,}'.format(total) }} registros</span></div>
+{% if cat == 'recuperado' %}<div class="caja peq">Registros borrados reconstruidos desde páginas libres, bloques libres y espacio sin asignar de las bases SQLite, y desde el archivo WAL, que no coinciden con ningún registro vigente. «Registro» o «registro reconstruido» indica que se leyó con su estructura; «tallado», que es texto suelto. Son <b>candidatos</b>: valide cada uno antes de usarlo en el dictamen.</div>{% endif %}
+{{ m.filtros(args, url_for('lista', cat=cat)) }}
+{{ m.tabla(filas, marc, cat) }}
+{{ m.paginas(total, pag, por, args, 'lista', {'cat': cat}) }}
+{% endblock %}

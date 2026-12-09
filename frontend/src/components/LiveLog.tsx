@@ -12,7 +12,9 @@ const LEVEL: Record<LogLevel, string> = {
 
 export function LiveLog({ logs, onClear }: { logs: LogEntry[]; onClear: () => void }) {
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [logs.length]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [logs.length]);
 
   return (
     <section className="panel flex min-h-0 flex-col">

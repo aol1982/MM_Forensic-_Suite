@@ -59,7 +59,7 @@ def build_json(report: ScanReport, meta: dict) -> dict:
         "format": "ios-info-extrac/report",
         "format_version": 1,
         "generated_at": meta["generated_at"],
-        "tool": {"name": "iOS Info Extrac", "version": __version__},
+        "tool": {"name": "MM Forensic Suite", "version": __version__},
         "examination": {k: meta.get(k) for k in ("examiner", "case_number", "notes")},
         "host": meta["host"],
         "report": report.model_dump(mode="json"),
@@ -85,7 +85,8 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
     sev_colors = {k: colors.HexColor(v) for k, v in sev_hex.items()}
 
     d = report.device
-    kind = {"deep": "Extracción profunda", "sim": "Análisis de SIM y eSIM"}.get(report.kind, "Escaneo rápido")
+    kind = {"deep": "Extracción profunda", "sim": "Análisis de SIM y eSIM",
+            "suite": "Ejecución de MM Forensic Suite"}.get(report.kind, "Escaneo rápido")
     story: list = [
         Paragraph("Informe de auditoría forense", h1),
         Paragraph(_txt(f"{kind} de dispositivo iOS/iPadOS · ID {report.scan_id}"), small),
@@ -108,7 +109,7 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
         ("Inicio del análisis (UTC)", report.started_at),
         ("Fin del análisis (UTC)", report.finished_at),
         ("Informe generado (UTC)", meta["generated_at"]),
-        ("Herramienta", f"iOS Info Extrac {__version__}"),
+        ("Herramienta", f"MM Forensic Suite {__version__}"),
         ("Equipo del examinador", f"{meta['host']['os']} {meta['host']['os_version']} ({meta['host']['arch']})"),
         ("Indicadores IoC", report.ioc_status),
         ("Actualización de indicadores", report.ioc_update),
@@ -192,7 +193,7 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
                 Paragraph(_txt(f"SHA-256 {src.sha256}"), mono),
                 Spacer(1, 4),
             ]))
-    elif report.kind == "deep":
+    elif report.kind in ("deep", "suite"):
         story += [Paragraph("Indicadores de compromiso utilizados", h2),
                   Paragraph("No se pudo documentar qué indicadores se usaron en este análisis.", small)]
 
@@ -235,14 +236,14 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#888888"))
-        canvas.drawString(15 * mm, 10 * mm, f"iOS Info Extrac {__version__} - ID {report.scan_id} - UDID {report.udid}")
+        canvas.drawString(15 * mm, 10 * mm, f"MM Forensic Suite {__version__} - ID {report.scan_id} - UDID {report.udid}")
         canvas.drawRightString(195 * mm, 10 * mm, f"Página {doc.page}")
         canvas.restoreState()
 
     doc = SimpleDocTemplate(str(dest), pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm,
                             topMargin=18 * mm, bottomMargin=18 * mm,
                             title=f"Informe {report.scan_id}", author=meta.get("examiner") or "",
-                            subject="Auditoría forense iOS/iPadOS", creator=f"iOS Info Extrac {__version__}")
+                            subject="Auditoría forense iOS/iPadOS", creator=f"MM Forensic Suite {__version__}")
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
 
 

@@ -62,7 +62,7 @@ function FindingCard({ f }: { f: Finding }) {
   );
 }
 
-type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "sim";
+type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "steps" | "sim";
 
 interface Props {
   report: ScanReport;
@@ -70,9 +70,11 @@ interface Props {
   onExport: () => void;
   onCleanup?: () => void;
   onExplore?: () => void;
+  onOpenViewer?: () => void;
+  onOpenCase?: () => void;
 }
 
-export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }: Props) {
+export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, onOpenViewer, onOpenCase }: Props) {
   const [tab, setTab] = useState<Tab>("findings");
   const [appFilter, setAppFilter] = useState<"user" | "all">("user");
   const v = report.status === "failed" ? null : VERDICT[report.verdict];
@@ -87,7 +89,8 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }
     [report.apps, appFilter],
   );
 
-  const deep = report.kind === "deep";
+  const deep = report.kind === "deep" || report.kind === "suite";
+  const suite = report.kind === "suite";
   const isSim = report.kind === "sim";
   const tabs: { id: Tab; label: string; count?: number }[] = isSim
     ? [
@@ -97,6 +100,7 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }
     : deep
     ? [
         { id: "findings", label: "Hallazgos", count: report.findings.length },
+        ...(suite ? [{ id: "steps" as Tab, label: "Módulos ejecutados", count: report.steps.length }] : []),
         { id: "modules", label: "Módulos mvt", count: report.mvt_modules.length },
         { id: "iocs", label: "Indicadores usados", count: report.ioc_sources.length },
         { id: "apps", label: "Aplicaciones", count: report.apps.filter((a) => a.origin !== "system").length },
@@ -112,7 +116,9 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }
   return (
     <section className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-ink-700/70 px-5 py-3">
-        <h2 className="panel-title">{isSim ? "Resultados del análisis SIM / eSIM" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}</h2>
+        <h2 className="panel-title">
+          {isSim ? "Resultados del análisis SIM / eSIM" : suite ? "Resultados de MM Forensic Suite" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}
+        </h2>
         <div className="flex items-center gap-3">
           <span className="font-mono text-[11px] text-slate-500">
             ID {report.scan_id} · {report.ioc_status}
@@ -120,6 +126,16 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }
           <button className="btn-ghost !py-1 !text-xs" onClick={onRescan}>
             Repetir
           </button>
+          {onOpenViewer && (
+            <button className="btn-ghost !py-1 !text-xs" onClick={onOpenViewer}>
+              Abrir visor
+            </button>
+          )}
+          {suite && onOpenCase && (
+            <button className="btn-ghost !py-1 !text-xs" onClick={onOpenCase}>
+              Carpeta del caso
+            </button>
+          )}
           {report.kind === "deep" && onExplore && (
             <button className="btn-ghost !py-1 !text-xs" onClick={onExplore}>
               Explorar copia
@@ -299,6 +315,24 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore }
                 <p className="mt-1 font-mono text-[11px] text-slate-400">
                   ICCID {ln.iccid ?? "—"} · IMSI {ln.imsi ?? "—"} · Número {ln.phone_number ?? "—"} · MCC/MNC {ln.mcc ?? "—"}/{ln.mnc ?? "—"}
                 </p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "steps" && (
+          <div className="space-y-1.5">
+            {report.steps.map((st) => (
+              <div key={st.id} className="flex items-start gap-3 rounded-lg border border-ink-700/60 bg-ink-850/50 px-3 py-2 text-sm">
+                <span
+                  className={`w-20 shrink-0 font-mono text-[11px] uppercase ${
+                    st.status === "done" ? "text-signal" : st.status === "error" ? "text-critical" : "text-slate-500"
+                  }`}
+                >
+                  {{ done: "completo", error: "error", skipped: "omitido", running: "en curso", pending: "pendiente" }[st.status]}
+                </span>
+                <span className="w-56 shrink-0 text-slate-200">{st.label}</span>
+                <span className="selectable min-w-0 flex-1 text-xs text-slate-400">{st.detail}</span>
               </div>
             ))}
           </div>

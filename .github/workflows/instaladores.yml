@@ -52,14 +52,36 @@ jobs:
         with:
           workspaces: frontend/src-tauri
 
+      - name: Lector de registro unificado (Mandiant macos-UnifiedLogs)
+        shell: bash
+        run: |
+          mkdir mandiant && cd mandiant
+          git init -q
+          git remote add origin https://github.com/mandiant/macos-UnifiedLogs
+          git fetch -q --depth 1 origin 8d543d98acdee2ecb6aecdad7044b304f8378ec6
+          git checkout -q FETCH_HEAD
+          cargo build --release --manifest-path examples/Cargo.toml -p unifiedlog_iterator
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          ext=""; if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          bin=""
+          for c in examples/target/release/unifiedlog_iterator$ext target/release/unifiedlog_iterator$ext; do
+            if [ -f "$c" ]; then bin="$c"; break; fi
+          done
+          if [ -z "$bin" ]; then echo "No se encontró unifiedlog_iterator compilado"; find . -name "unifiedlog_iterator*" -type f; exit 1; fi
+          "$bin" --help | head -5
+          mkdir -p ../frontend/src-tauri/binaries
+          cp "$bin" "../frontend/src-tauri/binaries/unifiedlog_iterator-$triple$ext"
+          ls -la ../frontend/src-tauri/binaries
+
       - name: Motor forense (pruebas y binario sidecar)
         working-directory: backend
         shell: bash
         run: |
           python -m pip install --upgrade pip
           pip install --only-binary=cryptography -r requirements-dev.txt
+          pip install py-spy || true
           python -m pytest -q
-          python scripts/build_sidecar.py
+          MMFS_PYI_TIMEOUT=900 python scripts/build_sidecar.py
           # Valida el binario empaquetado: si una dependencia no carga, la compilación falla.
           ./dist/forensic-engine --selfcheck
 
@@ -74,14 +96,14 @@ jobs:
         with:
           projectPath: frontend
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: "iOS Info Extrac ${{ github.ref_name }}"
+          releaseName: "MM Forensic Suite ${{ github.ref_name }}"
           releaseBody: "Instaladores para macOS, Windows y Linux. Consulta docs/INSTALACION.md."
           releaseDraft: true
 
       - name: Guardar instaladores como artefactos
         uses: actions/upload-artifact@v4
         with:
-          name: iOS-Info-Extrac-${{ matrix.label }}
+          name: MM-Forensic-Suite-${{ matrix.label }}
           if-no-files-found: warn
           path: |
             frontend/src-tauri/target/release/bundle/dmg/*.dmg

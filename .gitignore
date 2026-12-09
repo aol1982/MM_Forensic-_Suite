@@ -29,3 +29,9 @@ backups/
 Thumbs.db
 .idea/
 .vscode/
+
+# MM Forensic Suite
+frontend/.env.local
+frontend/tsconfig.tsbuildinfo
+frontend/src-tauri/binaries/unifiedlog_iterator-*
+backend/bin/

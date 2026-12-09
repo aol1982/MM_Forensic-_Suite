@@ -14,6 +14,9 @@ import type {
   LogLevel,
   ScanProgress,
   ScanReport,
+  SuiteCaseInfo,
+  SuiteCatalog,
+  SuiteRequest,
   TunnelStatus,
 } from "../types";
 
@@ -336,6 +339,55 @@ export function useEngine() {
     [log],
   );
 
+  // ---------------------------------------------------------------- MM Forensic Suite
+  const getSuiteModules = useCallback(async () => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.get<SuiteCatalog>("/api/suite/modules");
+  }, []);
+
+  const getCaseInfo = useCallback(async (path: string) => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.post<SuiteCaseInfo>("/api/suite/case-info", { path });
+  }, []);
+
+  /** Inicia los módulos elegidos. Devuelve null si arrancó o el mensaje de error. */
+  const startSuite = useCallback(
+    async (udid: string, body: SuiteRequest): Promise<string | null> => {
+      if (!client.current) return "Motor no disponible";
+      try {
+        const r = await client.current.post<ScanReport>(`/api/devices/${encodeURIComponent(udid)}/suite`, body);
+        setScanReports((prev) => {
+          const next = { ...prev };
+          delete next[udid];
+          return next;
+        });
+        setScanProgress((prev) => ({
+          ...prev,
+          [udid]: { scan_id: r.scan_id, udid, kind: "suite", percent: 0, message: "Iniciando módulos…", steps: r.steps },
+        }));
+        log("info", `MM Forensic Suite: ${body.modules.length} módulo(s) en ${body.case_dir}`, "suite");
+        return null;
+      } catch (e) {
+        const msg = String(e).replace(/^Error:\s*/, "");
+        log("error", `No se pudo iniciar: ${msg}`, "suite");
+        return msg;
+      }
+    },
+    [log],
+  );
+
+  const openViewer = useCallback(
+    async (caseDir: string) => {
+      try {
+        const r = await client.current?.post<{ url: string }>("/api/suite/viewer", { path: caseDir });
+        if (r) log("success", `Visor del caso abierto en ${r.url}`, "visor");
+      } catch (e) {
+        log("error", `No se pudo abrir el visor: ${String(e)}`, "visor");
+      }
+    },
+    [log],
+  );
+
   const skipSysdiagnose = useCallback(
     async (scanId: string) => {
       try {
@@ -439,6 +491,10 @@ export function useEngine() {
     cleanup,
     startDeepExtraction,
     skipSysdiagnose,
+    getSuiteModules,
+    getCaseInfo,
+    startSuite,
+    openViewer,
     refreshHost,
     pair,
     startTunnel,

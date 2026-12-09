@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "iOS Info Extrac",
-  "version": "0.4.0",
-  "identifier": "com.iosinfoextrac.auditor",
+  "productName": "MM Forensic Suite",
+  "version": "1.1.0",
+  "identifier": "hn.mmconsulting.forensicsuite",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,9 +13,9 @@
     "windows": [
       {
         "label": "main",
-        "title": "iOS Info Extrac — Auditoría forense",
-        "width": 1320,
-        "height": 860,
+        "title": "MM Forensic Suite — Extracción y análisis forense",
+        "width": 1400,
+        "height": 900,
         "minWidth": 1080,
         "minHeight": 720,
         "theme": "Dark",
@@ -32,9 +32,10 @@
     "category": "DeveloperTool",
     "publisher": "Alfredo Molina, MM Consulting",
     "copyright": "Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.",
-    "shortDescription": "Auditoría forense local de iPhone y iPad",
+    "shortDescription": "Extracción y análisis forense de iPhone y iPad",
     "externalBin": [
-      "binaries/forensic-engine"
+      "binaries/forensic-engine",
+      "binaries/unifiedlog_iterator"
     ],
     "icon": [
       "icons/32x32.png",
@@ -54,6 +55,7 @@
     },
     "macOS": {
       "minimumSystemVersion": "11.0"
-    }
+    },
+    "longDescription": "MM Forensic Suite reúne la auditoría rápida, la adquisición forense, el análisis de artefactos, el registro unificado (Mandiant), MVT (Amnistía Internacional), la validación del CERT-UE y el informe pericial en una sola aplicación."
   }
 }

@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados. Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. -->
+<html lang="es"><head><meta charset="utf-8"><title>Informe de hallazgos · Caso {{ caso.numero }}</title>
+<style>
+body{font:11pt/1.45 Georgia,"Times New Roman",serif;color:#111;max-width:900px;margin:24px auto;padding:0 18px}
+h1{font-size:18pt;margin:0 0 4px}h2{font-size:13pt;border-bottom:2px solid #14213d;padding-bottom:3px;margin-top:26px}
+table{width:100%;border-collapse:collapse;margin:8px 0;font-size:9.5pt}th,td{border:1px solid #999;padding:4px 6px;vertical-align:top;text-align:left}
+th{background:#e8edf5}.h{font-family:Menlo,monospace;font-size:8pt;word-break:break-all}.s{color:#555;font-size:9pt}
+img{max-width:220px;max-height:220px}.c{word-break:break-word}.pre{white-space:pre-wrap}
+.boton{position:fixed;right:18px;top:18px;font:12pt sans-serif;padding:8px 14px;background:#1f6feb;color:#fff;border:0;border-radius:6px;cursor:pointer}
+@media print{.boton{display:none}body{margin:0}}
+</style></head><body>
+<button class="boton" onclick="print()">Imprimir / PDF</button>
+<div style="text-align:center"><img src="{{ url_for('static', filename='logo.png') }}" alt="MM Consulting" style="height:90px"></div>
+<h1>Informe de hallazgos</h1>
+<div class="s">Caso {{ caso.numero }} · Perito: {{ caso.perito }} · Generado el {{ generado }} (UTC-6) con {{ caso.herramienta }}</div>
+
+<h2>1. Equipos analizados</h2>
+<table><tr><th>Equipo</th><th>Modelo / iOS</th><th>Serie / IMEI</th><th>Adquisición</th><th>Integridad de indicios</th></tr>
+{% for e in equipos %}{% set d = datos_eq.get(e.id, {}) %}
+<tr><td>{{ e.nombre or e.id }}<div class="s">{{ e.id }}</div></td><td>{{ e.producto or '' }}<br>iOS {{ e.ios or '' }}</td>
+<td>{{ e.serie or '' }}<br>{{ e.imei or '' }}</td>
+<td>{% if d.adquisicion %}{{ d.adquisicion.inicio_local }}<br>{{ d.adquisicion.pasos|join('; ') }}{% endif %}</td>
+<td>{% if d.hashes %}{{ d.hashes.archivos }} archivos<br><span class="h">SHA-256 hashes.csv: {{ d.hashes.hashes_csv_sha256 }}</span>{% endif %}</td></tr>
+{% endfor %}</table>
+
+<h2>2. Hallazgos ({{ n }})</h2>
+<p class="s">Horas en UTC-6 (Honduras). Cada hallazgo indica la base de datos de origen, su hash y el registro del que proviene, para que pueda verificarse sobre la copia forense.</p>
+{% for etiqueta, filas in grupos.items() %}
+<h3 style="font-size:11.5pt">{{ loop.index }}. {{ etiqueta }}</h3>
+<table><tr><th style="width:14%">Fecha</th><th style="width:16%">Tipo / De → Para</th><th>Contenido</th><th style="width:24%">Origen</th></tr>
+{% for a in filas %}
+<tr><td>{{ a.fecha|fecha }}</td>
+<td>{{ NOMBRE_CAT.get(a.categoria, a.categoria) }} · {{ a.subtipo or '' }}<br><span class="s">{{ a.remitente or '' }}{% if a.destinatario %} → {{ a.destinatario }}{% endif %}</span>
+  {% if a.eliminado %}<br><b>Eliminado</b>{% endif %}</td>
+<td class="c"><span class="pre">{{ a.contenido or '' }}</span>
+  {% if a.archivo and (a.archivo|tipo_archivo) == 'img' %}<br><img src="{{ ('../' ~ a.archivo) if para_archivo else url_for('archivo', rel=a.archivo, mini=1) }}">{% endif %}
+  {% if a.latitud %}<br>Ubicación: {{ a.latitud }}, {{ a.longitud }}{% endif %}
+  {% if a.nota %}<br><i>Nota del perito: {{ a.nota }}</i>{% endif %}</td>
+<td class="s">{% if a.f_ruta %}<span class="h">{{ a.f_ruta }}</span><br>SHA-256: <span class="h">{{ a.f_sha }}</span><br>{% endif %}
+  Registro: <span class="h">{{ a.registro or '' }}</span>
+  {% if a.archivo %}<br>Archivo: <span class="h">{{ a.archivo }}</span>{% if a.a_sha %}<br>SHA-256: <span class="h">{{ a.a_sha }}</span>{% endif %}{% endif %}</td></tr>
+{% endfor %}</table>
+{% else %}<p>No hay hallazgos marcados.</p>{% endfor %}
+<p class="s" style="margin-top:30px;border-top:1px solid #ccc;padding-top:6px">Generado con {{ caso.herramienta }} · {{ COPYRIGHT }}</p>
+</body></html>

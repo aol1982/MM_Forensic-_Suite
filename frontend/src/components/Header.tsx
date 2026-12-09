@@ -21,16 +21,12 @@ export function Header({ phase, host, onCleanup, cleanupRunning }: Props) {
   return (
     <header className="flex items-center justify-between border-b border-ink-700/70 px-6 py-3.5">
       <div className="flex items-center gap-3">
-        <div className="grid h-9 w-9 place-items-center rounded-lg border border-probe/40 bg-probe/10">
-          <svg viewBox="0 0 24 24" className="h-5 w-5 text-probe" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" />
-            <circle cx="11.5" cy="11.5" r="3" />
-            <path d="m13.7 13.7 2.3 2.3" />
-          </svg>
+        <div className="grid h-10 w-10 place-items-center overflow-hidden rounded-lg border border-probe/30 bg-white/95 p-1">
+          <img src="/mm-logo.png" alt="MM" className="h-full w-full object-contain" />
         </div>
         <div>
-          <h1 className="text-[15px] font-semibold tracking-tight text-white">iOS Info Extrac</h1>
-          <p className="font-mono text-[11px] text-slate-500">Auditoría forense local · iPhone / iPad</p>
+          <h1 className="text-[15px] font-semibold tracking-tight text-white">MM Forensic Suite</h1>
+          <p className="font-mono text-[11px] text-slate-500">MM Consulting · Extracción y análisis forense · iPhone / iPad</p>
         </div>
       </div>
 

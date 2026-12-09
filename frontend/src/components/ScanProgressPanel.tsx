@@ -14,12 +14,15 @@ interface Props {
 }
 
 export function ScanProgressPanel({ progress, onSkipSysdiagnose }: Props) {
-  const deep = progress.kind === "deep";
+  const deep = progress.kind === "deep" || progress.kind === "suite";
+  const suite = progress.kind === "suite";
   const waitingSysdiagnose = progress.steps.some((s) => s.id === "sysdiagnose" && s.status === "running");
   return (
     <section className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-ink-700/70 px-5 py-3">
-        <h2 className="panel-title">{deep ? "Extracción profunda en curso" : "Escaneo rápido en curso"}</h2>
+        <h2 className="panel-title">
+          {suite ? "MM Forensic Suite en curso" : deep ? "Extracción profunda en curso" : "Escaneo rápido en curso"}
+        </h2>
         <span className="font-mono text-xs text-slate-500">ID {progress.scan_id}</span>
       </div>
       <div className="space-y-4 p-5">
@@ -52,7 +55,7 @@ export function ScanProgressPanel({ progress, onSkipSysdiagnose }: Props) {
             )}
           </div>
         )}
-        <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <ol className={`grid gap-2 sm:grid-cols-2 lg:grid-cols-3 ${suite ? "xl:grid-cols-5" : "xl:grid-cols-6"}`}>
           {progress.steps.map((s) => (
             <li key={s.id} className="rounded-lg border border-ink-700/60 bg-ink-850/60 px-3 py-2">
               <div className="flex items-center gap-2 text-sm">

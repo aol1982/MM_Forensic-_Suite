@@ -1,4 +1,4 @@
-# Arquitectura: comunicación interfaz ↔ motor y privilegios
+# Arquitectura de MM Forensic Suite: comunicación interfaz ↔ motor y privilegios
 
 ## Procesos
 
@@ -81,3 +81,22 @@ Para producción conviene endurecerlo así:
 - **macOS**: `usbmuxd` es parte del sistema (`/var/run/usbmuxd`).
 - **Linux**: el daemon `usbmuxd` lo activa udev al conectar el equipo; se comprueban el socket, `systemctl is-active usbmuxd`, `idevice_id` y las reglas udev.
 - **Windows**: se consulta el servicio `Apple Mobile Device Service` (`sc query`) y el puerto TCP 27015. Si falta, la interfaz muestra cómo instalar Apple Mobile Device Support.
+
+## Orquestador de módulos (`backend/app/suite.py`)
+
+`POST /api/devices/{udid}/suite` recibe la lista de módulos y los datos del caso, y `SuitePipeline` los ejecuta **siempre en el orden del catálogo** (auditoría → adquisición → sysdiagnose → procesamiento → registro unificado → MVT → CERT-UE → red en vivo → verificación → informe), sin importar el orden en que se marquen. Cada módulo:
+
+- anota inicio y fin en la bitácora encadenada del caso (`forense.caso.Caso.log`);
+- emite `scan_progress` por WebSocket con un progreso ponderado por la duración típica del módulo;
+- convierte sus resultados en `Finding` del mismo modelo que el escaneo rápido, para que la interfaz los muestre igual.
+
+Los módulos de terceros se ejecutan como subprocesos del mismo binario congelado:
+
+| Módulo | Invocación |
+|---|---|
+| pymobiledevice3 | `forensic-engine _pmd …` |
+| Kit CERT-UE | `forensic-engine --saf -c <id> create/parse/analyse …` con `SYSDIAGNOSE_CASES_PATH` en `Trabajo/` |
+| MVT | `forensic-engine --mvt-ios download-iocs` y `check-backup`, sobre una copia sin cifrar armada con enlaces duros (o la original si no está cifrada) |
+| Mandiant | `unifiedlog_iterator` (binario externo de Tauri, junto a `forensic-engine`; `MMFS_UNIFIEDLOG` para otra ruta) |
+
+Si no hay equipo conectado, el udid `sin-equipo` permite ejecutar solo los módulos que no lo necesitan.

@@ -10,6 +10,7 @@ Uso (desde /backend, con el entorno virtual activo):
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -30,12 +31,30 @@ def target_triple() -> str:
     sys.exit("rustc -vV no informó el target triple")
 
 
-def main() -> None:
-    triple = target_triple()
-    subprocess.check_call(
+LIMITE_S = int(os.environ.get("MMFS_PYI_TIMEOUT", "1500"))
+
+
+def run_pyinstaller() -> None:
+    """Ejecuta PyInstaller; si se pasa del límite, vuelca las pilas de Python (py-spy) y falla."""
+    proc = subprocess.Popen(
         [sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm", "forensic_engine.spec"],
         cwd=BACKEND,
     )
+    try:
+        code = proc.wait(timeout=LIMITE_S)
+    except subprocess.TimeoutExpired:
+        print(f"PyInstaller no terminó en {LIMITE_S} s; volcado de pilas:", flush=True)
+        if shutil.which("py-spy"):
+            subprocess.call(["py-spy", "dump", "--subprocesses", "--pid", str(proc.pid)])
+        proc.kill()
+        sys.exit("PyInstaller quedó bloqueado")
+    if code:
+        sys.exit(code)
+
+
+def main() -> None:
+    triple = target_triple()
+    run_pyinstaller()
     ext = ".exe" if sys.platform == "win32" else ""
     built = BACKEND / "dist" / f"forensic-engine{ext}"
     BINARIES.mkdir(parents=True, exist_ok=True)

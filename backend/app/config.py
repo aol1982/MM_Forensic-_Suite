@@ -28,12 +28,12 @@ def default_work_dir() -> Path:
         base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    return base / "iOSInfoExtrac" / "work"
+    return base / "MMForensicSuite" / "work"
 
 
 def default_reports_dir() -> Path:
     """Carpeta visible para el usuario donde se guardan los informes exportados."""
-    return Path.home() / "Documents" / "iOS Info Extrac" / "Informes"
+    return Path.home() / "Documents" / "MM Forensic Suite" / "Informes"
 
 
 @dataclass
