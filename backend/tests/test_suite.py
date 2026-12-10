@@ -62,7 +62,7 @@ def caso_simulado(tmp_path):
     subprocess.run([sys.executable, str(SIM / "crear_copia_simulada.py"), str(copia)], check=True, env=env,
                    capture_output=True)
     caso = tmp_path / "Caso"
-    run = lambda *a: subprocess.run([sys.executable, "main.py", "--forense", *a], cwd=BACKEND, check=True,
+    run = lambda *a: subprocess.run([sys.executable, "-m", "forense", *a], cwd=BACKEND, check=True,
                                     env=env, capture_output=True, text=True)
     run("nuevo-caso", str(caso), "--numero", "PRUEBA-1", "--perito", "Perito", "--titular", "Titular",
         "--autorizacion", "Prueba")
