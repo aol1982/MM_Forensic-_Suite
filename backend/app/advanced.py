@@ -137,6 +137,67 @@ def check_tcc(results_dir: Path) -> list[Finding]:
     return findings
 
 
+def network_history(reader: BackupReader, out_dir: Path) -> list[Finding]:
+    """Historial de uso de red por proceso/app (DataUsage.sqlite). No contiene IP: iOS no las guarda."""
+    import csv
+    import hashlib
+    import sqlite3
+    from contextlib import closing
+    from datetime import datetime, timedelta, timezone
+
+    hn = timezone(timedelta(hours=-6))
+    entry = reader.find("WirelessDomain", "Library/Databases/DataUsage.sqlite") or \
+        reader.find("WirelessDomain", "Library/Databases/netusage.sqlite")
+    if not entry:
+        return [Finding(severity="info", category="backup", title="Sin historial de uso de red en la copia",
+                        detail="No se encontró DataUsage.sqlite ni netusage.sqlite.")]
+    path = reader.file_path(entry["file_id"], must_exist=False)
+    if not path or not path.is_file():
+        return []
+
+    def ts(v: float | None) -> str:
+        try:
+            return datetime.fromtimestamp(float(v) + 978307200, hn).isoformat(timespec="seconds") if v else ""
+        except (OverflowError, OSError, ValueError, TypeError):
+            return ""
+
+    rows: list[list] = []
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro&immutable=1", uri=True)) as conn:
+        pc = {r[1] for r in conn.execute("PRAGMA table_info(ZPROCESS)")}
+        lc = {r[1] for r in conn.execute("PRAGMA table_info(ZLIVEUSAGE)")}
+        if "ZPROCNAME" not in pc:
+            return [Finding(severity="info", category="backup", title="Historial de red con formato no reconocido",
+                            detail="La tabla ZPROCESS no tiene las columnas esperadas.")]
+        cols = [c for c in ("ZWIFIIN", "ZWIFIOUT", "ZWWANIN", "ZWWANOUT") if c in lc]
+        sums = ", ".join(f"COALESCE(SUM(l.{c}),0)" for c in cols) or "0"
+        first = "p.ZFIRSTTIMESTAMP" if "ZFIRSTTIMESTAMP" in pc else "NULL"
+        last = "p.ZTIMESTAMP" if "ZTIMESTAMP" in pc else "NULL"
+        bundle = "p.ZBUNDLENAME" if "ZBUNDLENAME" in pc else "NULL"
+        join = "LEFT JOIN ZLIVEUSAGE l ON l.ZHASPROCESS = p.Z_PK" if cols else ""
+        q = f"SELECT p.ZPROCNAME, {bundle}, {first}, {last}, {sums} FROM ZPROCESS p {join} GROUP BY p.Z_PK"
+        for r in conn.execute(q):
+            vals = list(r[4:]) + [0] * (4 - len(cols))
+            wifi = (vals[0] or 0) + (vals[1] or 0) if len(cols) >= 2 else 0
+            wwan = (vals[2] or 0) + (vals[3] or 0) if len(cols) >= 4 else 0
+            rows.append([r[0] or "", r[1] or "", ts(r[2]), ts(r[3]), int(wifi), int(wwan)])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = out_dir / "historial_uso_de_red.csv"
+    with open(csv_path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["proceso", "app", "primera_vez_UTC-06:00", "ultima_vez_UTC-06:00", "bytes_wifi", "bytes_celular"])
+        w.writerows(sorted(rows, key=lambda x: x[4] + x[5], reverse=True))
+    digest = hashlib.sha256(csv_path.read_bytes()).hexdigest()
+    top = sorted(rows, key=lambda x: x[4] + x[5], reverse=True)[:10]
+    return [Finding(
+        severity="info", category="backup", title=f"Historial de uso de red: {len(rows)} procesos/apps",
+        detail="Quién usó la red, cuándo y cuántos bytes por Wi-Fi y datos móviles. iOS no guarda las direcciones IP "
+               "de destino en la copia; para verlas hace falta una captura en vivo o el sysdiagnose. "
+               f"CSV completo en {csv_path} (SHA-256 {digest}).",
+        evidence={"mayor_uso": [f"{r[1] or r[0]}: Wi-Fi {r[4]:,} B, celular {r[5]:,} B (último {r[3]})" for r in top],
+                  "csv": str(csv_path), "sha256": digest},
+    )]
+
+
 def analyze_backup(decrypted_dir: Path, results_dir: Path) -> list[Finding]:
     findings: list[Finding] = []
     try:
@@ -155,4 +216,8 @@ def analyze_backup(decrypted_dir: Path, results_dir: Path) -> list[Finding]:
         log.warning("No se pudo leer el índice de la copia: %s", exc)
     findings += check_jailbreak(reader)
     findings += check_tcc(results_dir)
+    try:
+        findings += network_history(reader, results_dir.parent)
+    except Exception as exc:
+        log.warning("No se pudo leer el historial de red: %s", exc)
     return findings

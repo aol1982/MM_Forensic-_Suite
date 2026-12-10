@@ -118,6 +118,11 @@ Se generan en GitHub Actions (`.github/workflows/instaladores.yml`) para macOS A
   mvt, jailbreak/permisos, apps y perfiles, SIM/eSIM, sysdiagnose). API: `POST /api/devices/{udid}/sim-scan` y
   `components` en `/deep-extraction`.
 
+**Historial de red en iPhone/iPad.** La extracción profunda exporta el uso de red por proceso/app (`DataUsage.sqlite`:
+primera y última vez, bytes por Wi-Fi y datos móviles) a un CSV con SHA-256. iOS **no guarda las direcciones IP de
+destino** en la copia ni en ningún historial accesible; para ver IP hace falta una captura en vivo (servicio `pcapd`)
+o el sysdiagnose.
+
 ## Módulo Android (ADB, solo lectura)
 
 Reescritura en Python del extractor ADB: no usa intérprete de comandos, valida el número de serie, solo permite órdenes

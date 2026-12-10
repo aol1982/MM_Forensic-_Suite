@@ -192,3 +192,34 @@ def test_report_lists_indicators(tmp_path):
     assert data["report"]["ioc_sources"][0]["sha256"] == report.ioc_sources[0].sha256
     pdf = open(result["files"]["pdf"]["path"], "rb").read()
     assert pdf.startswith(b"%PDF") and len(pdf) > 2000
+
+
+def test_network_history(tmp_path):
+    import hashlib
+    import sqlite3
+
+    from app.advanced import network_history
+    from app.backup_reader import BackupReader
+
+    root = tmp_path / "dec"
+    fid = "ab" + "c" * 38
+    (root / "ab").mkdir(parents=True)
+    db = sqlite3.connect(root / "ab" / fid)
+    db.executescript("""
+    CREATE TABLE ZPROCESS(Z_PK INTEGER PRIMARY KEY, ZPROCNAME TEXT, ZBUNDLENAME TEXT, ZFIRSTTIMESTAMP REAL, ZTIMESTAMP REAL);
+    CREATE TABLE ZLIVEUSAGE(Z_PK INTEGER PRIMARY KEY, ZHASPROCESS INT, ZWIFIIN REAL, ZWIFIOUT REAL, ZWWANIN REAL, ZWWANOUT REAL);
+    INSERT INTO ZPROCESS VALUES (1,'Safari','com.apple.mobilesafari',700000000,760000000),(2,'x','com.x',700000000,700000001);
+    INSERT INTO ZLIVEUSAGE VALUES (1,1,100,50,10,5),(2,1,10,0,0,0),(3,2,1,1,1,1);
+    """)
+    db.commit()
+    db.close()
+    m = sqlite3.connect(root / "Manifest.db")
+    m.execute("CREATE TABLE Files(fileID TEXT, domain TEXT, relativePath TEXT, flags INT, file BLOB)")
+    m.execute("INSERT INTO Files VALUES (?,?,?,?,NULL)", (fid, "WirelessDomain", "Library/Databases/DataUsage.sqlite", 1))
+    m.commit()
+    m.close()
+    found = network_history(BackupReader(root), tmp_path / "out")
+    assert "2 procesos" in found[0].title
+    top = found[0].evidence["mayor_uso"][0]
+    assert "Wi-Fi 160 B" in top and "celular 15 B" in top
+    assert hashlib.sha256((tmp_path / "out" / "historial_uso_de_red.csv").read_bytes()).hexdigest() == found[0].evidence["sha256"]
