@@ -1,0 +1,9 @@
+Android SDK Platform-Tools (adb)
+
+El flujo de compilación de los instaladores descarga aquí las Platform-Tools
+oficiales de Google para cada sistema operativo y las incluye en el paquete.
+La aplicación usa este adb directamente: no hace falta instalar el SDK de Android
+ni configurar variables de entorno en el sistema.
+
+Fuente: https://developer.android.com/tools/releases/platform-tools
+Licencia: ver NOTICE.txt (se copia junto a adb al compilar).

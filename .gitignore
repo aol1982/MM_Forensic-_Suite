@@ -35,3 +35,9 @@ frontend/.env.local
 frontend/tsconfig.tsbuildinfo
 frontend/src-tauri/binaries/unifiedlog_iterator-*
 backend/bin/
+
+# ADB y controlador USB: se descargan al compilar los instaladores
+frontend/src-tauri/resources/platform-tools/*
+!frontend/src-tauri/resources/platform-tools/LEEME.txt
+frontend/src-tauri/resources/usb_driver/*
+!frontend/src-tauri/resources/usb_driver/LEEME.txt

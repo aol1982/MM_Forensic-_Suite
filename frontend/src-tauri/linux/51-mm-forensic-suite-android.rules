@@ -1,0 +1,4 @@
+# MM Forensic Suite: acceso por ADB a teléfonos Android para el usuario con sesión activa,
+# sin ejecutar la aplicación como root. Coincide con la interfaz ADB (clase ff, 42, 01),
+# de cualquier fabricante.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:ff4201:*", MODE="0660", TAG+="uaccess"

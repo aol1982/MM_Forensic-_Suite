@@ -1,0 +1,8 @@
+Controlador USB de Google para Android (solo Windows)
+
+El flujo de compilación descarga aquí el controlador oficial (usb_driver_r13-windows)
+y el instalador de Windows lo registra con pnputil al instalar la suite.
+Muchos fabricantes (Samsung, Huawei, Xiaomi...) usan su propio controlador; si el
+teléfono no aparece, instala el del fabricante.
+
+Fuente: https://developer.android.com/studio/run/win-usb

@@ -24,13 +24,14 @@ Para saber qué Mac tienes: menú  › Acerca de esta Mac › «Chip» (Apple M�
    xattr -cr "/Applications/MM Forensic Suite.app"
    ```
    Después ábrela normalmente. Alternativa: Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente».
-3. No necesita drivers: macOS ya incluye `usbmuxd`.
+3. No necesita drivers: macOS ya incluye `usbmuxd`, y el instalador trae su propio `adb` para Android.
 
 ## Windows
 
 1. Instala **Apple Mobile Device Support**: la app *Dispositivos Apple* de Microsoft Store o iTunes descargado de apple.com. Sin esto Windows no ve el iPhone/iPad.
 2. Ejecuta el instalador `.exe` (o `.msi`). Si aparece SmartScreen, pulsa **Más información › Ejecutar de todas formas** (la app no está firmada).
 3. El túnel de iOS 17+ pedirá permisos de administrador (UAC) cuando se use.
+4. El instalador `.exe` (recomendado) y el `.msi` piden permisos de administrador una vez: instalan la suite para todos los usuarios y registran el **controlador USB de Google para Android**. Muchos fabricantes (Samsung, Huawei, Xiaomi…) usan su propio controlador: si el teléfono no aparece en el módulo Android, instala el del fabricante.
 
 ## Linux
 
@@ -41,7 +42,11 @@ sudo apt install ./mm-forensic-suite_*_amd64.deb      # instala también usbmuxd
 # AppImage (cualquier distribución)
 chmod +x "MM Forensic Suite_"*.AppImage && ./"MM Forensic Suite_"*.AppImage
 ```
-Con AppImage instala aparte `usbmuxd` y `libimobiledevice-utils` desde tu gestor de paquetes.
+Con AppImage instala aparte `usbmuxd` y `libimobiledevice-utils` desde tu gestor de paquetes. El paquete `.deb` instala además una regla udev para que el usuario con sesión abierta use ADB sin ser root; con AppImage, si el teléfono aparece como «no permissions», instala el paquete `android-sdk-platform-tools-common` (o equivalente) de tu distribución.
+
+## Android: ADB incluido
+
+Todos los instaladores traen las **Android SDK Platform-Tools** oficiales de Google dentro de la carpeta de la aplicación. La suite usa ese `adb` siempre, sin instalar el SDK ni modificar el `PATH` ni otras variables del sistema: al arrancar, la app le indica al motor la ruta de `adb` mediante variables de entorno propias de su proceso (`MMFS_PLATFORM_TOOLS`, `MMFS_ADB`, `PATH`). Si en algún caso hay que usar otro `adb`, se puede borrar o renombrar la carpeta `platform-tools` de la aplicación; entonces la suite lo busca en el `PATH` y en las carpetas habituales del SDK.
 
 ## Casos
 

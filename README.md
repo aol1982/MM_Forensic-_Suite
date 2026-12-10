@@ -141,8 +141,8 @@ Reescritura en Python del extractor ADB: no usa intérprete de comandos, valida 
 de consulta (lista blanca), aplica tiempo límite y guarda la salida cruda de cada consulta con SHA-256 y hora de
 Honduras (UTC-06:00). Revisa seguridad del sistema (arranque verificado, SELinux, cifrado, parche, root), apps
 (IoC, orígenes desconocidos, señales de vigilancia), servicios de accesibilidad, acceso a notificaciones,
-administradores del dispositivo, proxy/DNS/depuración y estado de la SIM. Necesita Android Platform-Tools (`adb`) o
-`MMFS_ADB`. Incluye una instantánea de conexiones activas (`/proc/net`, solo lectura): IP públicas con su app, conexiones entrantes a puertos abiertos y puertos en escucha. Sin root no puede leer los chats de otras apps. Con root y **autorización expresa del propietario**, el botón
+administradores del dispositivo, proxy/DNS/depuración y estado de la SIM. Los instaladores incluyen `adb` (Android Platform-Tools oficiales), el controlador USB de Google en Windows y
+la regla udev en Linux (`.deb`), así que no hay que instalar ni configurar nada; ver `docs/INSTALACION.md`. Incluye una instantánea de conexiones activas (`/proc/net`, solo lectura): IP públicas con su app, conexiones entrantes a puertos abiertos y puertos en escucha. Sin root no puede leer los chats de otras apps. Con root y **autorización expresa del propietario**, el botón
 «Chats (root)» copia en solo lectura las bases de WhatsApp y WhatsApp Business (lista cerrada de ficheros, `su -c cat`),
 las firma con SHA-256 y exporta los mensajes a un CSV (hora de Honduras). Telegram y Signal no se analizan: Signal cifra
 su base con una clave del almacén seguro del sistema. API: `POST /api/android/{serial}/chats`. API: `GET /api/android/devices`, `POST /api/android/{serial}/scan`.

@@ -188,7 +188,7 @@ class AndroidScan:
 
         try:
             if not self.client.available:
-                raise AdbError("No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB.")
+                raise AdbError("No se encontró adb. El instalador de la suite lo incluye; reinstala la aplicación o define MMFS_ADB.")
             st = await begin(0, "iocs", "Cargando indicadores de compromiso…")
             import asyncio
 
@@ -515,7 +515,7 @@ class AndroidChatsScan:
             if not self.authorized:
                 raise AdbError("Falta la autorización expresa del propietario para extraer chats")
             if not self.client.available:
-                raise AdbError("No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB.")
+                raise AdbError("No se encontró adb. El instalador de la suite lo incluye; reinstala la aplicación o define MMFS_ADB.")
 
             st = self._step("root")
             st.status = "running"

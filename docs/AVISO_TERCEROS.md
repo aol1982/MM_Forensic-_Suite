@@ -11,6 +11,8 @@ MM Forensic Suite incluye en sus instaladores los componentes siguientes. Cada u
 | sysdiagnose (Sysdiagnose Analysis Framework) | EC-DIGIT-CSIRC (CERT-UE) | EUPL-1.2 | Validación cruzada del sysdiagnose (`saf`); commit `3d56db1687560f81261dc51694edc4f95bb7d9c9` | https://github.com/EC-DIGIT-CSIRC/sysdiagnose |
 | macos-UnifiedLogs (`unifiedlog_iterator`) | Mandiant (Google) | Apache-2.0 | Lectura del registro unificado (logarchive); commit `8d543d98acdee2ecb6aecdad7044b304f8378ec6` | https://github.com/mandiant/macos-UnifiedLogs |
 | iphone_backup_decrypt 0.12 | James Sharkey | MIT | Descifrado de la copia de seguridad cifrada | https://github.com/jsharkey13/iphone_backup_decrypt |
+| Android SDK Platform-Tools (`adb`) | Google / Android Open Source Project | Apache-2.0 y demás licencias listadas en el `NOTICE.txt` que acompaña a `adb` | Comunicación con teléfonos Android (módulo Android); se descarga de dl.google.com al compilar | https://developer.android.com/tools/releases/platform-tools |
+| Google USB Driver (solo Windows) | Google | Términos del Android SDK | Controlador USB para ADB en Windows; se registra con `pnputil` al instalar | https://developer.android.com/studio/run/win-usb |
 | Indicadores de compromiso (STIX2) | Amnistía Internacional, Citizen Lab, Echap y otros | Las de cada fuente | Se descargan en cada análisis; no van en el instalador | https://github.com/mvt-project/mvt-indicators |
 
 ## Bibliotecas
@@ -33,3 +35,4 @@ MM Forensic Suite incluye en sus instaladores los componentes siguientes. Cada u
 - **MVT License 1.1** solo permite usar MVT con el consentimiento de la persona cuyo equipo se analiza. La suite exige la confirmación de la autorización del titular antes de ejecutar cualquier módulo.
 - **pymobiledevice3 es GPL-3.0.** Usar la suite internamente no plantea obligaciones adicionales. Si se **distribuyen** los instaladores a terceros, hay que ofrecer también el código fuente correspondiente en los términos de la GPL. Si se quiere distribuir la suite con otra licencia, conviene revisarlo antes con un abogado.
 - **EUPL-1.2** y **Apache-2.0** exigen conservar sus avisos de copyright y licencia, que van con este archivo y dentro de los paquetes de cada componente.
+- **Platform-Tools y Google USB Driver** se descargan de los servidores de Google durante la compilación y se incluyen sin modificar. Sus binarios están sujetos a los términos del Android SDK; si se van a **distribuir** los instaladores a terceros, conviene revisar esos términos.

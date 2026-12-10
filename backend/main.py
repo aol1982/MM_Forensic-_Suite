@@ -200,7 +200,7 @@ def create_app(settings: Settings) -> FastAPI:
     async def android_devices() -> dict:
         client = AdbClient()
         if not client.available:
-            return {"adb": None, "devices": [], "error": "No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB."}
+            return {"adb": None, "devices": [], "error": "No se encontró adb. El instalador de la suite lo incluye; reinstala la aplicación o define MMFS_ADB."}
         try:
             return {"adb": client.adb_path, "version": await client.version(), "devices": await client.devices(), "error": None}
         except AdbError as exc:
@@ -214,7 +214,7 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(400, str(exc)) from exc
         client = AdbClient()
         if not client.available:
-            raise HTTPException(503, "No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB.")
+            raise HTTPException(503, "No se encontró adb. El instalador de la suite lo incluye; reinstala la aplicación o define MMFS_ADB.")
         try:
             listed = {d["serial"]: d for d in await client.devices()}
         except AdbError as exc:
@@ -254,7 +254,7 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(400, "Falta la autorización expresa del propietario")
         client = AdbClient()
         if not client.available:
-            raise HTTPException(503, "No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB.")
+            raise HTTPException(503, "No se encontró adb. El instalador de la suite lo incluye; reinstala la aplicación o define MMFS_ADB.")
         try:
             listed = {d["serial"]: d for d in await client.devices()}
         except AdbError as exc:

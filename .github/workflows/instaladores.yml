@@ -85,6 +85,42 @@ jobs:
           # Valida el binario empaquetado: si una dependencia no carga, la compilación falla.
           ./dist/forensic-engine --selfcheck
 
+      - name: Android Platform-Tools (adb) y controlador USB
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            macOS) plat=darwin; adb=adb ;;
+            Linux) plat=linux; adb=adb ;;
+            Windows) plat=windows; adb=adb.exe ;;
+          esac
+          extract() {  # unzip conserva los permisos de ejecución en macOS y Linux
+            if [ "$RUNNER_OS" = "Windows" ]; then python -m zipfile -e "$1" "$2"; else unzip -q "$1" -d "$2"; fi
+          }
+          hash() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
+          res=frontend/src-tauri/resources
+          work=$(mktemp -d)
+          curl -fsSL -o "$work/pt.zip" "https://dl.google.com/android/repository/platform-tools-latest-$plat.zip"
+          hash "$work/pt.zip"
+          extract "$work/pt.zip" "$work"
+          src="$work/platform-tools"
+          cp "$src/$adb" "$res/platform-tools/"
+          for f in AdbWinApi.dll AdbWinUsbApi.dll NOTICE.txt source.properties; do
+            [ -f "$src/$f" ] && cp "$src/$f" "$res/platform-tools/"
+          done
+          chmod +x "$res/platform-tools/$adb" || true
+          grep -i revision "$res/platform-tools/source.properties" || true
+          # Si adb no arranca en este sistema, la compilación falla aquí.
+          "$res/platform-tools/$adb" version
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            curl -fsSL -o "$work/usb.zip" "https://dl.google.com/android/repository/usb_driver_r13-windows.zip"
+            hash "$work/usb.zip"
+            extract "$work/usb.zip" "$work"
+            cp -R "$work/usb_driver/." "$res/usb_driver/"
+            test -f "$res/usb_driver/android_winusb.inf"
+          fi
+          ls -la "$res"/*
+
       - name: Dependencias de la interfaz
         working-directory: frontend
         run: npm install

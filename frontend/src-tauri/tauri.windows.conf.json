@@ -1,0 +1,18 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/platform-tools/": "platform-tools/",
+      "resources/usb_driver/": "usb_driver/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "windows/hooks.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["windows/android-usb-driver.wxs"],
+        "customActionRefs": ["MMFS_InstallAndroidUsbDriver"]
+      }
+    }
+  }
+}

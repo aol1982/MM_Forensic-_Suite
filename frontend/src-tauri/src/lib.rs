@@ -61,15 +61,47 @@ fn restart_engine(app: AppHandle) -> Result<(), String> {
     spawn_engine(&app).map_err(|e| e.to_string())
 }
 
+#[cfg(windows)]
+const ADB_NAME: &str = "adb.exe";
+#[cfg(not(windows))]
+const ADB_NAME: &str = "adb";
+
+/// Carpeta `platform-tools` que el instalador copia junto a la aplicación.
+fn bundled_platform_tools(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let dir = app.path().resource_dir().ok()?.join("platform-tools");
+    if dir.join(ADB_NAME).is_file() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
 fn spawn_engine(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
 
-    let (mut rx, child) = app
+    let mut command = app
         .shell()
         .sidecar(SIDECAR_NAME)?
         .args(["--parent-watch"])
-        .env("FE_TOKEN", &token)
-        .spawn()?;
+        .env("FE_TOKEN", &token);
+
+    // ADB incluido en el instalador: el motor lo recibe por variables de entorno propias
+    // del proceso, así no hace falta configurar nada en el sistema.
+    if let Some(dir) = bundled_platform_tools(app) {
+        let adb = dir.join(ADB_NAME);
+        let mut paths = vec![dir.clone()];
+        if let Some(current) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&current));
+        }
+        command = command
+            .env("MMFS_PLATFORM_TOOLS", &dir)
+            .env("MMFS_ADB", &adb);
+        if let Ok(joined) = std::env::join_paths(paths) {
+            command = command.env("PATH", joined);
+        }
+    }
+
+    let (mut rx, child) = command.spawn()?;
 
     let state = app.state::<EngineState>();
     *state.child.lock().unwrap() = Some(child);

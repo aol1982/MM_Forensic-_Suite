@@ -217,3 +217,38 @@ def test_ip_command_restricted():
     for bad in (["ip", "route", "add", "1.1.1.1"], ["ip", "link", "set", "down"]):
         with pytest.raises(AdbError):
             validate_shell(bad)
+
+
+def test_find_adb_prefers_bundled(tmp_path, monkeypatch):
+    from app import adb_client
+    pt = tmp_path / "platform-tools"
+    pt.mkdir()
+    adb = pt / adb_client.ADB_NAME
+    adb.write_text("#!/bin/sh\necho ok\n")
+    adb.chmod(0o755)
+    other = tmp_path / "otro"
+    other.mkdir()
+    (other / adb_client.ADB_NAME).write_text("x")
+    (other / adb_client.ADB_NAME).chmod(0o755)
+    monkeypatch.setenv("MMFS_PLATFORM_TOOLS", str(pt))
+    monkeypatch.setenv("MMFS_ADB", str(other / adb_client.ADB_NAME))
+    assert adb_client.find_adb() == str(adb)
+
+
+def test_find_adb_copies_when_not_executable(tmp_path, monkeypatch):
+    import sys
+    from app import adb_client
+    if sys.platform == "win32":
+        return
+    pt = tmp_path / "instalado" / "platform-tools"
+    pt.mkdir(parents=True)
+    (pt / "adb").write_text("#!/bin/sh\n")
+    (pt / "adb").chmod(0o644)
+    (pt / "otro.bin").write_text("x")
+    work = tmp_path / "trabajo"
+    monkeypatch.setenv("MMFS_PLATFORM_TOOLS", str(pt))
+    monkeypatch.setenv("FE_WORK_DIR", str(work))
+    found = adb_client.find_adb()
+    assert found == str(work / "platform-tools" / "adb")
+    assert (work / "platform-tools" / "otro.bin").exists()
+    assert (pt / "adb").stat().st_mode & 0o111 == 0  # la instalación no se toca

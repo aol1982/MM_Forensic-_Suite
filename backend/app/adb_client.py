@@ -52,25 +52,76 @@ class AdbResult:
         return self.code == 0
 
 
+ADB_NAME = "adb.exe" if sys.platform == "win32" else "adb"
+NOT_FOUND = ("No se encontró adb. El instalador de la suite lo incluye; reinstala la aplicación "
+             "o define MMFS_ADB con la ruta de adb.")
+
+
+def _usable(path: Path) -> bool:
+    return path.is_file() and (sys.platform == "win32" or os.access(path, os.X_OK))
+
+
+def _bundled_copy(folder: Path) -> Path | None:
+    """Si el adb incluido perdió el permiso de ejecución (p. ej. al copiarlo), usa una copia
+    ejecutable en la carpeta de trabajo del usuario. No modifica la carpeta de instalación."""
+    src = folder / ADB_NAME
+    if not src.is_file():
+        return None
+    base = Path(os.environ.get("FE_WORK_DIR") or (Path.home() / ".mm-forensic-suite")) / "platform-tools"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        for item in folder.iterdir():
+            if item.is_file():
+                dest = base / item.name
+                if not dest.exists() or dest.stat().st_size != item.stat().st_size:
+                    shutil.copy2(item, dest)
+                dest.chmod(0o755)
+    except OSError as exc:  # pragma: no cover - depende del sistema de archivos
+        log.warning("No se pudo preparar la copia de adb: %s", exc)
+        return None
+    dest = base / ADB_NAME
+    return dest if _usable(dest) else None
+
+
+def bundled_platform_tools() -> Path | None:
+    """Carpeta platform-tools que trae el instalador (la indica la app al lanzar el motor)."""
+    folder = os.environ.get("MMFS_PLATFORM_TOOLS")
+    if folder and (Path(folder) / ADB_NAME).is_file():
+        return Path(folder)
+    # Ejecución del binario empaquetado sin la app (pruebas): buscar junto al ejecutable.
+    exe = Path(sys.executable).resolve().parent
+    for cand in (exe / "platform-tools", exe.parent / "Resources" / "platform-tools",
+                 exe.parent / "lib" / "mm-forensic-suite" / "platform-tools"):
+        if (cand / ADB_NAME).is_file():
+            return cand
+    return None
+
+
 def find_adb() -> str | None:
-    """Busca adb: variable MMFS_ADB, PATH y carpetas habituales del SDK."""
+    """Busca adb. Orden: el incluido en el instalador, MMFS_ADB, PATH y carpetas del SDK."""
+    bundled = bundled_platform_tools()
+    if bundled:
+        adb = bundled / ADB_NAME
+        if _usable(adb):
+            return str(adb)
+        copy = _bundled_copy(bundled)
+        if copy:
+            return str(copy)
     explicit = os.environ.get("MMFS_ADB")
     candidates: list[str] = [explicit] if explicit else []
     found = shutil.which("adb")
     if found:
         candidates.append(found)
     home = Path.home()
-    names = ("adb.exe",) if sys.platform == "win32" else ("adb",)
     folders = [
         home / "Library/Android/sdk/platform-tools", home / "Android/Sdk/platform-tools",
-        home / "AppData/Local/Android/Sdk/platform-tools", Path("/opt/homebrew/bin"), Path("/usr/local/bin"),
+        home / "AppData/Local/Android/Sdk/platform-tools", home / "platform-tools",
+        Path("/opt/homebrew/bin"), Path("/usr/local/bin"),
         Path("C:/Program Files/platform-tools"), Path("platform-tools"),
     ]
-    for folder in folders:
-        for name in names:
-            candidates.append(str(folder / name))
+    candidates += [str(folder / ADB_NAME) for folder in folders]
     for c in candidates:
-        if c and Path(c).is_file() and os.access(c, os.X_OK):
+        if c and _usable(Path(c)):
             return c
     return None
 
@@ -111,7 +162,7 @@ class AdbClient:
 
     async def _exec(self, *args: str, timeout: int | None = None) -> AdbResult:
         if not self.adb_path:
-            raise AdbError("No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB.")
+            raise AdbError(NOT_FOUND)
         proc = await asyncio.create_subprocess_exec(
             self.adb_path, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
