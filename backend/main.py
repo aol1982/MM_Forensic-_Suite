@@ -24,6 +24,7 @@ import logging
 import os
 import socket
 import subprocess
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -38,8 +39,10 @@ from app import __version__
 from app.backup_reader import BackupReader, BackupReaderError, list_mvt_results, read_mvt_module
 from app.config import ALLOWED_ORIGINS, Settings, default_reports_dir
 from app.device_scanner import DeviceScanner, DeviceScannerError
-from app.cleanup import disk_encryption_status, list_targets, secure_delete
-from app.deep_extraction import DeepExtraction, DeepExtractionError, disk_requirements
+from app.cleanup import disk_encryption_status, list_targets, register_storage_base, secure_delete
+from app.deep_extraction import (
+    DeepExtraction, DeepExtractionError, disk_requirements, exceeds_half, needed_bytes, validate_destination,
+)
 from app.device_services import DeviceServices
 from app.elevation import TunnelManager, run_tunneld_blocking
 from app.host_env import collect_host_environment
@@ -337,20 +340,51 @@ def create_app(settings: Settings) -> FastAPI:
         host = await asyncio.to_thread(collect_host_environment, settings)
         used = (device.disk_total - device.disk_free) if device.disk_total and device.disk_free else None
         return BackupEncryptionStatus(udid=udid, will_encrypt=will_encrypt,
-                                      host_disk_free=host.disk_free, device_used=used)
+                                      host_disk_free=host.disk_free, device_used=used,
+                                      needed_bytes=needed_bytes(device), default_dir=str(settings.work_dir))
+
+    @app.get("/api/storage/free", dependencies=auth)
+    async def storage_free(path: str) -> dict:
+        """Espacio libre de una carpeta (para elegir el destino de una extracción)."""
+        p = Path(path).expanduser()
+        if not p.is_absolute():
+            raise HTTPException(400, "La ruta debe ser absoluta")
+        probe = p
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+        try:
+            return {"path": str(p), "free": shutil.disk_usage(probe).free}
+        except OSError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     @app.post("/api/devices/{udid}/deep-extraction", response_model=ScanReport, dependencies=auth)
     async def start_deep_extraction(udid: str, body: DeepExtractionRequest) -> ScanReport:
         device = await _trusted_device(udid)
         host = await asyncio.to_thread(collect_host_environment, settings)
         wants_backup = not body.components or bool(set(body.components) & {"backup", "mvt", "analysis"})
-        problem = disk_requirements(host.disk_free, device) if wants_backup else None
+        storage_dir: Path | None = None
+        free = host.disk_free
+        if body.destination:
+            try:
+                storage_dir = validate_destination(body.destination)
+            except DeepExtractionError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            free = shutil.disk_usage(storage_dir).free
+        elif wants_backup and exceeds_half(host.disk_free, device) and not body.accept_default:
+            need = needed_bytes(device) or 0
+            raise HTTPException(409, (
+                f"La extracción ocuparía unos {need / 1e9:.0f} GB, más de la mitad del espacio libre "
+                f"({(host.disk_free or 0) / 1e9:.0f} GB). Elige una carpeta de destino con más espacio "
+                "(por ejemplo un disco externo) o confirma usar la carpeta predeterminada."))
+        problem = disk_requirements(free, device) if wants_backup else None
         if problem:
             raise HTTPException(507, problem)
 
         try:
             job = DeepExtraction(udid, settings.work_dir, DeviceServices, password=body.password, device=device,
-                                 components=body.components)
+                                 components=body.components, storage_dir=storage_dir)
+            if storage_dir:
+                register_storage_base(settings.work_dir, storage_dir)
         except DeepExtractionError as exc:
             raise HTTPException(400, str(exc)) from exc
         scans[job.report.scan_id] = job.report

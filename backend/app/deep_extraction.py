@@ -138,6 +138,7 @@ class DeepExtraction:
     def __init__(self, udid: str, work_dir: Path, services_factory: Callable[[str], Any],
                  password: str | None = None, iocs: IocChecker | None = None,
                  device: DeviceInfo | None = None, components: list[str] | None = None,
+                 storage_dir: Path | None = None,
                  command_runner: Callable[..., Awaitable[int]] | None = None) -> None:
         self.report = ScanReport(
             scan_id=uuid.uuid4().hex[:12],
@@ -154,7 +155,7 @@ class DeepExtraction:
             raise DeepExtractionError("Selecciona al menos un elemento para extraer")
         self.components = chosen
         self.need_backup = "backup" in chosen
-        self.root = work_dir / "deep" / self.report.scan_id
+        self.root = (storage_dir or work_dir) / "deep" / self.report.scan_id
         self.report.output_dir = str(self.root)
         self.work_dir = work_dir
         self.services_factory = services_factory
@@ -647,6 +648,36 @@ class DeepExtraction:
             log.warning("No se pudo guardar el informe: %s", exc)
 
 
+HALF = 0.5
+NEED_FACTOR = 2.2  # copia + versión descifrada
+
+
+def needed_bytes(device: DeviceInfo | None) -> int | None:
+    if device is None or device.disk_total is None or device.disk_free is None:
+        return None
+    return int((device.disk_total - device.disk_free) * NEED_FACTOR)
+
+
+def exceeds_half(host_free: int | None, device: DeviceInfo | None) -> bool:
+    """True si la extracción ocuparía más de la mitad del espacio libre de la carpeta predeterminada."""
+    need = needed_bytes(device)
+    return bool(need is not None and host_free is not None and need > host_free * HALF)
+
+
+def validate_destination(path: str) -> Path:
+    p = Path(path).expanduser()
+    if not p.is_absolute():
+        raise DeepExtractionError("La carpeta de destino debe ser una ruta absoluta")
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        probe = p / ".mmfs_write_test"
+        probe.write_text("ok")
+        probe.unlink()
+    except OSError as exc:
+        raise DeepExtractionError(f"No se puede escribir en la carpeta de destino: {exc}") from exc
+    return p
+
+
 def disk_requirements(host_free: int | None, device: DeviceInfo | None) -> str | None:
     """Mensaje de error si no hay espacio para la copia + su versión descifrada."""
     if host_free is None or device is None or device.disk_total is None or device.disk_free is None:
@@ -660,4 +691,5 @@ def disk_requirements(host_free: int | None, device: DeviceInfo | None) -> str |
     return None
 
 
-__all__ = ["DeepExtraction", "DeepExtractionError", "disk_requirements", "mvt_command", "parse_mvt_results"]
+__all__ = ["DeepExtraction", "DeepExtractionError", "disk_requirements", "exceeds_half", "needed_bytes",
+           "validate_destination", "mvt_command", "parse_mvt_results"]

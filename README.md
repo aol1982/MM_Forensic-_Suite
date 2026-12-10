@@ -106,6 +106,14 @@ Para el registro unificado en desarrollo, compila `unifiedlog_iterator` (ver `.g
 
 Se generan en GitHub Actions (`.github/workflows/instaladores.yml`) para macOS Apple Silicon, macOS Intel, Windows y Linux, al subir una etiqueta `vX.Y.Z` o a mano desde Actions. Instalación: [docs/INSTALACION.md](docs/INSTALACION.md).
 
+## Temas y carpeta de destino
+
+- **Temas**: el botón «Tema» de la cabecera ofrece MM Consulting (los colores originales), Grafito, Océano, Bosque,
+  Claro y Alto contraste. Se recuerda la elección.
+- **Carpeta de destino**: si la extracción profunda necesita más del 50 % del espacio libre de la carpeta
+  predeterminada, el diálogo pide elegir otra carpeta (p. ej. un disco externo) y muestra su espacio libre; también
+  puede aceptarse la predeterminada si cabe. La limpieza segura reconoce las carpetas elegidas.
+
 ## Módulo SIM / eSIM y extracción selectiva
 
 - **Análisis SIM / eSIM** (botón propio, o dentro de la extracción profunda): lee por USB IMEI, EID del eUICC, banda

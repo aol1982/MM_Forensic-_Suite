@@ -286,6 +286,8 @@ export interface ScanProgress {
 }
 
 export interface BackupEncryptionStatus {
+  needed_bytes?: number | null;
+  default_dir?: string | null;
   udid: string;
   will_encrypt: boolean | null;
   host_disk_free: number | null;

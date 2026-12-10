@@ -249,3 +249,33 @@ def test_components_empty_rejected(tmp_path):
 
     with pytest.raises(DeepExtractionError):
         DeepExtraction("UDID", tmp_path, lambda u: FakeBackupServices(u), components=["nada"])
+
+
+def test_half_rule_and_destination(tmp_path):
+    import pytest
+
+    from app.deep_extraction import exceeds_half, needed_bytes, validate_destination
+    from app.models import DeviceInfo
+
+    dev = DeviceInfo(udid="U", disk_total=100 * 10**9, disk_free=60 * 10**9)  # usados 40 GB -> 88 GB
+    assert needed_bytes(dev) == int(40e9 * 2.2)
+    assert exceeds_half(200 * 10**9, dev) is False  # 88 < 100
+    assert exceeds_half(150 * 10**9, dev) is True   # 88 > 75
+    assert exceeds_half(None, dev) is False
+    dest = validate_destination(str(tmp_path / "externo" / "x"))
+    assert dest.is_dir()
+    with pytest.raises(DeepExtractionError):
+        validate_destination("relativa/ruta")
+
+
+def test_storage_dir_is_used_and_cleanup_sees_it(tmp_path):
+    from app.cleanup import list_targets, register_storage_base
+
+    work, ext = tmp_path / "work", tmp_path / "ext"
+    job = DeepExtraction("U", work, lambda u: FakeBackupServices(u), iocs=FakeIocs(),
+                         command_runner=fake_mvt(False), storage_dir=ext)
+    assert str(job.root).startswith(str(ext)) and job.report.output_dir == str(job.root)
+    job.root.mkdir(parents=True)
+    (job.root / "f").write_text("x")
+    register_storage_base(work, ext)
+    assert any(t.path == job.root for t in list_targets(work))

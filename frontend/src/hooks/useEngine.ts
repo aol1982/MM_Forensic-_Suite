@@ -387,6 +387,11 @@ export function useEngine() {
     [],
   );
 
+  const getStorageFree = useCallback(async (path: string) => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.get<{ path: string; free: number }>(`/api/storage/free?path=${encodeURIComponent(path)}`);
+  }, []);
+
   const getBackupEncryption = useCallback(async (udid: string) => {
     if (!client.current) throw new Error("Motor no disponible");
     return client.current.get<BackupEncryptionStatus>(`/api/devices/${encodeURIComponent(udid)}/backup-encryption`);
@@ -394,12 +399,12 @@ export function useEngine() {
 
   /** Devuelve null si arrancó, o el mensaje de error para mostrarlo en el diálogo. */
   const startDeepExtraction = useCallback(
-    async (udid: string, password?: string, components?: string[]): Promise<string | null> => {
+    async (udid: string, password?: string, components?: string[], destination?: string, acceptDefault?: boolean): Promise<string | null> => {
       if (!client.current) return "Motor no disponible";
       try {
         const r = await client.current.post<ScanReport>(
           `/api/devices/${encodeURIComponent(udid)}/deep-extraction`,
-          { password: password || null, components: components ?? null },
+          { password: password || null, components: components ?? null, destination: destination || null, accept_default: !!acceptDefault },
         );
         setScanReports((prev) => {
           const next = { ...prev };
@@ -568,6 +573,7 @@ export function useEngine() {
     startAndroidScan,
     startAndroidChats,
     getBackupEncryption,
+    getStorageFree,
     exportReport,
     getExportDir,
     explorerGet,

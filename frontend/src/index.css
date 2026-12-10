@@ -23,12 +23,20 @@ body,
   height: 100%;
 }
 
+:root {
+  --glow-a: rgb(90 169 255 / 0.07);
+  --glow-b: rgb(62 224 166 / 0.05);
+  --scan: rgb(90 169 255 / 0.55);
+  color-scheme: dark;
+}
+
 body {
   background:
-    radial-gradient(1200px 600px at 85% -10%, rgb(90 169 255 / 0.07), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgb(62 224 166 / 0.05), transparent 60%),
+    radial-gradient(1200px 600px at 85% -10%, var(--glow-a), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, var(--glow-b), transparent 60%),
     var(--color-ink-950);
   user-select: none;
+  transition: background-color 0.25s ease;
 }
 
 .panel {
@@ -52,7 +60,7 @@ body {
 }
 
 .scan-line {
-  background: linear-gradient(90deg, transparent, rgb(90 169 255 / 0.55), transparent);
+  background: linear-gradient(90deg, transparent, var(--scan), transparent);
   animation: scan 2.4s ease-in-out infinite;
 }
 @keyframes scan {
@@ -65,3 +73,97 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 
 .selectable { user-select: text; }
+
+/* ------------------------------------------------------------------ temas */
+/* «mm» es el aspecto original (colores de MM Consulting) y se define en @theme. */
+
+[data-theme="grafito"] {
+  --color-ink-950: #0b0b0d;
+  --color-ink-900: #131316;
+  --color-ink-850: #19191d;
+  --color-ink-800: #202025;
+  --color-ink-700: #2d2d34;
+  --color-ink-600: #42424b;
+  --color-signal: #4ade80;
+  --color-caution: #fbbf24;
+  --color-critical: #fb7185;
+  --color-probe: #c4b5fd;
+  --glow-a: rgb(196 181 253 / 0.06);
+  --glow-b: rgb(74 222 128 / 0.04);
+  --scan: rgb(196 181 253 / 0.55);
+}
+
+[data-theme="bosque"] {
+  --color-ink-950: #07100c;
+  --color-ink-900: #0b1812;
+  --color-ink-850: #10211a;
+  --color-ink-800: #162a21;
+  --color-ink-700: #223a2f;
+  --color-ink-600: #345246;
+  --color-signal: #5eead4;
+  --color-caution: #f5c84c;
+  --color-critical: #ff6b6b;
+  --color-probe: #6ee7a8;
+  --glow-a: rgb(110 231 168 / 0.07);
+  --glow-b: rgb(94 234 212 / 0.05);
+  --scan: rgb(110 231 168 / 0.55);
+}
+
+[data-theme="oceano"] {
+  --color-ink-950: #04111c;
+  --color-ink-900: #081a2a;
+  --color-ink-850: #0c2336;
+  --color-ink-800: #112d44;
+  --color-ink-700: #1b415e;
+  --color-ink-600: #2c5a7e;
+  --color-signal: #2dd4bf;
+  --color-caution: #fcd34d;
+  --color-critical: #fb7185;
+  --color-probe: #38bdf8;
+  --glow-a: rgb(56 189 248 / 0.09);
+  --glow-b: rgb(45 212 191 / 0.06);
+  --scan: rgb(56 189 248 / 0.6);
+}
+
+[data-theme="contraste"] {
+  --color-ink-950: #000000;
+  --color-ink-900: #050505;
+  --color-ink-850: #0a0a0a;
+  --color-ink-800: #111111;
+  --color-ink-700: #6b6b6b;
+  --color-ink-600: #9a9a9a;
+  --color-signal: #00ff9c;
+  --color-caution: #ffd400;
+  --color-critical: #ff4d4d;
+  --color-probe: #4db8ff;
+  --color-slate-400: #d4d4d4;
+  --color-slate-500: #bdbdbd;
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --scan: rgb(77 184 255 / 0.8);
+}
+
+[data-theme="claro"] {
+  color-scheme: light;
+  --color-ink-950: #edf1f7;
+  --color-ink-900: #ffffff;
+  --color-ink-850: #f4f6fb;
+  --color-ink-800: #e7ecf4;
+  --color-ink-700: #cfd7e4;
+  --color-ink-600: #a9b5c7;
+  --color-signal: #0b8f61;
+  --color-caution: #a86a0a;
+  --color-critical: #cc2a4a;
+  --color-probe: #1f6fd1;
+  --color-white: #0f172a;
+  --color-slate-200: #1e293b;
+  --color-slate-300: #334155;
+  --color-slate-400: #475569;
+  --color-slate-500: #64748b;
+  --glow-a: rgb(31 111 209 / 0.08);
+  --glow-b: rgb(11 143 97 / 0.06);
+  --scan: rgb(31 111 209 / 0.5);
+}
+[data-theme="claro"] .btn-primary {
+  color: #ffffff;
+}

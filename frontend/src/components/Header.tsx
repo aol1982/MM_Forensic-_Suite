@@ -1,6 +1,7 @@
 import type { EnginePhase } from "../hooks/useEngine";
 import type { HostEnvironment } from "../types";
 import { StatusDot } from "./StatusDot";
+import { ThemePicker } from "./ThemePicker";
 
 const PHASE: Record<EnginePhase, { label: string; status: "ok" | "warning" | "error" | "info" }> = {
   starting: { label: "Iniciando motor", status: "info" },
@@ -26,7 +27,7 @@ export function Header({ phase, host, onCleanup, cleanupRunning }: Props) {
         </div>
         <div>
           <h1 className="text-[15px] font-semibold tracking-tight text-white">MM Forensic Suite</h1>
-          <p className="font-mono text-[11px] text-slate-500">MM Consulting · Extracción y análisis forense · iPhone / iPad</p>
+          <p className="font-mono text-[11px] text-slate-500">MM Consulting · Extracción y análisis forense · iPhone / iPad / Android</p>
         </div>
       </div>
 
@@ -36,6 +37,7 @@ export function Header({ phase, host, onCleanup, cleanupRunning }: Props) {
             {host.os} {host.os_version} · {host.arch} · motor v{host.engine_version}
           </span>
         )}
+        <ThemePicker />
         {onCleanup && (
           <button
             onClick={onCleanup}

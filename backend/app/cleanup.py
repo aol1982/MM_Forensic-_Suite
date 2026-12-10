@@ -45,10 +45,37 @@ def dir_stats(path: Path) -> tuple[int, int]:
     return size, files
 
 
+STORAGE_REGISTRY = "storage_bases.json"
+
+
+def register_storage_base(work_dir: Path, base: Path) -> None:
+    """Recuerda una carpeta de destino elegida por el usuario para que la limpieza segura la encuentre."""
+    import json
+
+    path = work_dir / STORAGE_REGISTRY
+    try:
+        known = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    except (OSError, ValueError):
+        known = []
+    if str(base) not in known:
+        known.append(str(base))
+        work_dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(known, indent=2), encoding="utf-8")
+
+
+def _extra_bases(work_dir: Path) -> list[Path]:
+    import json
+
+    try:
+        return [Path(p) / "deep" for p in json.loads((work_dir / STORAGE_REGISTRY).read_text(encoding="utf-8"))]
+    except (OSError, ValueError):
+        return []
+
+
 def list_targets(work_dir: Path) -> list[CleanupTarget]:
     """Extracciones profundas y evidencias de escaneos que siguen en disco."""
     targets: list[CleanupTarget] = []
-    for base in (work_dir / "deep", work_dir / "evidence"):
+    for base in (work_dir / "deep", work_dir / "evidence", *_extra_bases(work_dir)):
         if not base.is_dir():
             continue
         for d in sorted(base.iterdir()):

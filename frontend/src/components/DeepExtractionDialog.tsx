@@ -14,16 +14,20 @@ const OPTIONS: { id: string; label: string; hint: string }[] = [
 interface Props {
   device: DeviceInfo;
   load: (udid: string) => Promise<BackupEncryptionStatus>;
-  start: (udid: string, password?: string, components?: string[]) => Promise<string | null>;
+  start: (udid: string, password?: string, components?: string[], destination?: string, acceptDefault?: boolean) => Promise<string | null>;
+  getFree: (path: string) => Promise<{ path: string; free: number }>;
   onClose: () => void;
 }
 
-export function DeepExtractionDialog({ device, load, start, onClose }: Props) {
+export function DeepExtractionDialog({ device, load, start, getFree, onClose }: Props) {
   const [status, setStatus] = useState<BackupEncryptionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [destination, setDestination] = useState("");
+  const [destFree, setDestFree] = useState<number | null>(null);
+  const [acceptDefault, setAcceptDefault] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set(OPTIONS.map((o) => o.id)));
 
   useEffect(() => {
@@ -34,7 +38,26 @@ export function DeepExtractionDialog({ device, load, start, onClose }: Props) {
 
   const withBackup = chosen.has("backup") || chosen.has("mvt") || chosen.has("analysis");
   const needsPassword = status?.will_encrypt === true && withBackup;
-  const canStart = !!status && consent && !busy && chosen.size > 0 && (!needsPassword || password.length > 0);
+  const need = status?.needed_bytes ?? null;
+  const defFree = status?.host_disk_free ?? null;
+  const overHalf = withBackup && need !== null && defFree !== null && need > defFree * 0.5;
+  const destOk = destination ? destFree === null || need === null || destFree >= need : true;
+  const spaceOk = !overHalf || (destination ? destOk : acceptDefault && need !== null && defFree !== null && need <= defFree);
+  const canStart = !!status && consent && !busy && chosen.size > 0 && (!needsPassword || password.length > 0) && spaceOk;
+
+  const chooseFolder = async () => {
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const picked = await open({ directory: true, multiple: false, title: "Carpeta donde guardar la extracción" });
+      if (typeof picked === "string") {
+        setDestination(picked);
+        setDestFree(null);
+        getFree(picked).then((r) => setDestFree(r.free)).catch(() => setDestFree(null));
+      }
+    } catch (e) {
+      setError(String(e).replace(/^Error:\s*/, ""));
+    }
+  };
   const allChosen = chosen.size === OPTIONS.length;
 
   const toggle = (id: string) =>
@@ -56,7 +79,7 @@ export function DeepExtractionDialog({ device, load, start, onClose }: Props) {
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const err = await start(device.udid, needsPassword ? password : undefined, allChosen ? undefined : [...chosen]);
+    const err = await start(device.udid, needsPassword ? password : undefined, allChosen ? undefined : [...chosen], destination || undefined, acceptDefault);
     setBusy(false);
     if (err) setError(err);
     else onClose();
@@ -103,6 +126,43 @@ export function DeepExtractionDialog({ device, load, start, onClose }: Props) {
                   </label>
                 ))}
               </div>
+
+              {withBackup && (
+                <div className={`space-y-2 rounded-lg border p-4 ${overHalf ? "border-caution/40 bg-caution/5" : "border-ink-700/60 bg-ink-850/60"}`}>
+                  <p className="text-white">Dónde guardar la extracción</p>
+                  <p className="text-xs text-slate-400">
+                    Se necesitan unos {need !== null ? formatBytes(need) : "—"} (copia y versión descifrada). Espacio libre en la carpeta
+                    predeterminada: {defFree !== null ? formatBytes(defFree) : "—"}.
+                    {overHalf && " Supera el 50 % del espacio libre: elige otra carpeta (por ejemplo un disco externo)."}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      readOnly
+                      value={destination || status?.default_dir || ""}
+                      className="selectable min-w-0 flex-1 rounded-md border border-ink-700 bg-ink-850 px-2 py-1 font-mono text-[11px] text-slate-300"
+                    />
+                    <button type="button" className="btn-ghost !py-1 !text-xs" onClick={chooseFolder}>
+                      Elegir…
+                    </button>
+                    {destination && (
+                      <button type="button" className="btn-ghost !py-1 !text-xs" onClick={() => { setDestination(""); setDestFree(null); }}>
+                        Predeterminada
+                      </button>
+                    )}
+                  </div>
+                  {destination && destFree !== null && (
+                    <p className={`text-xs ${destOk ? "text-signal" : "text-critical"}`}>
+                      Libre en esa carpeta: {formatBytes(destFree)}{destOk ? "" : " · no alcanza"}
+                    </p>
+                  )}
+                  {overHalf && !destination && need !== null && defFree !== null && need <= defFree && (
+                    <label className="flex cursor-pointer items-start gap-2 text-xs">
+                      <input type="checkbox" checked={acceptDefault} onChange={(e: ChangeEvent<HTMLInputElement>) => setAcceptDefault(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--color-probe)]" />
+                      <span>Usar la carpeta predeterminada de todos modos (quedará poco espacio libre).</span>
+                    </label>
+                  )}
+                </div>
+              )}
 
               <p>
                 Con todo seleccionado se creará una <b className="text-white">copia de seguridad cifrada</b> del equipo en esta

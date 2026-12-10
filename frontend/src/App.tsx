@@ -103,6 +103,7 @@ export default function App() {
           device={device}
           load={engine.getBackupEncryption}
           start={engine.startDeepExtraction}
+          getFree={engine.getStorageFree}
           onClose={() => setDeepDialog(false)}
         />
       )}

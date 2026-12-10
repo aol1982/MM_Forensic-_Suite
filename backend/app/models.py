@@ -252,6 +252,8 @@ class DeepExtractionRequest(BaseModel):
         default=None,
         description="Elementos a extraer: backup, mvt, analysis, device, sim, sysdiagnose. Vacío = todo",
     )
+    destination: str | None = Field(default=None, description="Carpeta absoluta donde guardar la extracción")
+    accept_default: bool = Field(default=False, description="Aceptar la carpeta predeterminada aunque supere el 50 % del espacio libre")
 
 
 class BackupEncryptionStatus(BaseModel):
@@ -259,6 +261,8 @@ class BackupEncryptionStatus(BaseModel):
     will_encrypt: bool | None
     host_disk_free: int | None = None
     device_used: int | None = None
+    needed_bytes: int | None = None
+    default_dir: str | None = None
 
 
 class ExportRequest(BaseModel):
