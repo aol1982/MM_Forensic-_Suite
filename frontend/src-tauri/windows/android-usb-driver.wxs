@@ -1,7 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Registra el controlador USB de Google para Android al instalar con el paquete .msi. -->
+<!-- Registra el controlador USB de Google para Android al instalar con el paquete .msi.
+     El grupo de componentes enlaza este fragmento con el instalador (componentGroupRefs). -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="MMFS_AndroidUsbDriverMarker" Guid="*">
+        <RegistryValue Root="HKLM" Key="Software\MM Consulting\MM Forensic Suite"
+                       Name="AndroidUsbDriver" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <ComponentGroup Id="MMFS_AndroidUsbDriver">
+      <ComponentRef Id="MMFS_AndroidUsbDriverMarker" />
+    </ComponentGroup>
     <CustomAction Id="MMFS_InstallAndroidUsbDriver"
                   Directory="INSTALLDIR"
                   Execute="deferred"
