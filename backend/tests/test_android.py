@@ -119,3 +119,72 @@ def test_no_adb(tmp_path):
 
     r = asyncio.run(AndroidScan("S", tmp_path, NoAdb(), iocs=FakeIocs()).run(progress))
     assert r.status == "failed" and "adb" in r.error
+
+
+def _make_msgstore(path):
+    import sqlite3
+
+    db = sqlite3.connect(path)
+    db.executescript("""
+    CREATE TABLE jid(_id INTEGER PRIMARY KEY, raw_string TEXT);
+    CREATE TABLE chat(_id INTEGER PRIMARY KEY, jid_row_id INT, subject TEXT);
+    CREATE TABLE message(_id INTEGER PRIMARY KEY, chat_row_id INT, from_me INT, timestamp INT, text_data TEXT, message_type INT);
+    INSERT INTO jid VALUES (1,'50499999999@s.whatsapp.net'),(2,'120363@g.us');
+    INSERT INTO chat VALUES (1,1,NULL),(2,2,'Familia');
+    INSERT INTO message VALUES (1,1,1,1765000000000,'hola',0),(2,1,0,1765000100000,'qué tal',0),(3,2,0,1765000200000,NULL,15);
+    """)
+    db.commit()
+    db.close()
+
+
+def test_whatsapp_analysis(tmp_path):
+    from app.messaging import analyze_whatsapp
+
+    src = tmp_path / "msgstore.db"
+    _make_msgstore(src)
+    before = src.read_bytes()
+    s = analyze_whatsapp(src, tmp_path / "out")
+    assert (s.chats, s.messages, s.deleted) == (2, 3, 1)
+    assert s.top_chats[0]["messages"] == 2 and len(s.csv_sha256) == 64
+    assert "-06:00" in s.first
+    assert src.read_bytes() == before  # el original no se modifica
+
+
+def test_root_copy_allowlist():
+    from app.adb_client import ROOT_COPY_RE
+
+    assert ROOT_COPY_RE.match("/data/data/com.whatsapp/databases/msgstore.db")
+    for bad in ("/data/data/com.whatsapp/databases/../../x", "/data/data/com.x/databases/msgstore.db",
+                "/data/data/com.whatsapp/databases/msgstore.db; id", "/etc/passwd"):
+        assert not ROOT_COPY_RE.match(bad)
+
+
+class RootClient(FakeClient):
+    async def root_id(self, serial):
+        return "uid=0(root)"
+
+    async def copy_root_file(self, serial, remote, dest, timeout=600):
+        if remote.endswith("/com.whatsapp/databases/msgstore.db") or remote.endswith("whatsapp/databases/msgstore.db"):
+            _make_msgstore(dest if dest.parent.mkdir(parents=True, exist_ok=True) is None else dest)
+            return True
+        return False
+
+
+def test_chats_scan_needs_authorization_and_root(tmp_path):
+    from app.android_scanner import AndroidChatsScan
+
+    async def progress(*_):
+        pass
+
+    r = asyncio.run(AndroidChatsScan("S", tmp_path, RootClient(), authorized=False).run(progress))
+    assert r.status == "failed" and "autorización" in r.error
+
+    r = asyncio.run(AndroidChatsScan("S", tmp_path, RootClient(), authorized=True).run(progress))
+    assert r.status == "finished" and r.messaging[0].messages == 3
+
+    class NoRoot(RootClient):
+        async def root_id(self, serial):
+            return None
+
+    r = asyncio.run(AndroidChatsScan("S", tmp_path, NoRoot(), authorized=True).run(progress))
+    assert r.status == "finished" and not r.messaging and any("root" in f.title for f in r.findings)

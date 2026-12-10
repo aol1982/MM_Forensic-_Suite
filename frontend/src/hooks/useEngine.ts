@@ -335,6 +335,32 @@ export function useEngine() {
     [log],
   );
 
+  /** Extrae los chats de WhatsApp de un Android con root. Devuelve null si arrancó, o el error. */
+  const startAndroidChats = useCallback(
+    async (serial: string): Promise<string | null> => {
+      if (!client.current) return "Motor no disponible";
+      try {
+        const r = await client.current.post<ScanReport>(`/api/android/${encodeURIComponent(serial)}/chats`, {
+          authorized: true,
+        });
+        setScanReports((prev) => {
+          const next = { ...prev };
+          delete next[r.udid];
+          return next;
+        });
+        setScanProgress((prev) => ({
+          ...prev,
+          [r.udid]: { scan_id: r.scan_id, udid: r.udid, kind: "android", percent: 0, message: "Iniciando extracción de chats…", steps: r.steps },
+        }));
+        log("info", "Extracción de chats Android iniciada", "android");
+        return null;
+      } catch (e) {
+        return String(e).replace(/^Error:\s*/, "");
+      }
+    },
+    [log],
+  );
+
   const getBackupEncryption = useCallback(async (udid: string) => {
     if (!client.current) throw new Error("Motor no disponible");
     return client.current.get<BackupEncryptionStatus>(`/api/devices/${encodeURIComponent(udid)}/backup-encryption`);
@@ -513,6 +539,7 @@ export function useEngine() {
     startSimScan,
     getAndroidDevices,
     startAndroidScan,
+    startAndroidChats,
     getBackupEncryption,
     exportReport,
     getExportDir,

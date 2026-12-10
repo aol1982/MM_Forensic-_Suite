@@ -4,6 +4,7 @@ import type { AndroidDevices } from "../types";
 interface Props {
   load: () => Promise<AndroidDevices>;
   start: (serial: string) => Promise<string | null>;
+  startChats: (serial: string) => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -14,11 +15,12 @@ const ESTADO: Record<string, string> = {
   "no permissions": "sin permisos",
 };
 
-export function AndroidDialog({ load, start, onClose }: Props) {
+export function AndroidDialog({ load, start, startChats, onClose }: Props) {
   const [data, setData] = useState<AndroidDevices | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [chatsConsent, setChatsConsent] = useState(false);
 
   const refresh = useCallback(() => {
     setError(null);
@@ -29,9 +31,9 @@ export function AndroidDialog({ load, start, onClose }: Props) {
 
   useEffect(refresh, [refresh]);
 
-  const run = async (serial: string) => {
+  const run = async (serial: string, chats = false) => {
     setBusy(serial);
-    const err = await start(serial);
+    const err = await (chats ? startChats(serial) : start(serial));
     setBusy(null);
     if (err) setError(err);
     else onClose();
@@ -66,9 +68,19 @@ export function AndroidDialog({ load, start, onClose }: Props) {
                   {d.serial} · {d.wireless ? "Wi-Fi" : "USB"} · {ESTADO[d.state] ?? d.state}
                 </p>
               </div>
-              <button className="btn-primary !py-1 !text-xs" disabled={d.state !== "device" || !consent || !!busy} onClick={() => run(d.serial)}>
-                {busy === d.serial ? "Iniciando…" : "Analizar"}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  className="btn-ghost !py-1 !text-xs"
+                  title="Requiere root y autorización específica"
+                  disabled={d.state !== "device" || !consent || !chatsConsent || !!busy}
+                  onClick={() => run(d.serial, true)}
+                >
+                  Chats (root)
+                </button>
+                <button className="btn-primary !py-1 !text-xs" disabled={d.state !== "device" || !consent || !!busy} onClick={() => run(d.serial)}>
+                  {busy === d.serial ? "Iniciando…" : "Analizar"}
+                </button>
+              </div>
             </div>
           ))}
 
@@ -82,6 +94,20 @@ export function AndroidDialog({ load, start, onClose }: Props) {
             <span>
               Confirmo que cuento con la <b className="text-white">autorización expresa del propietario</b> para analizar
               este equipo.
+            </span>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={chatsConsent}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setChatsConsent(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[var(--color-probe)]"
+            />
+            <span>
+              Para <b className="text-white">extraer chats de WhatsApp</b> (solo equipos con root): el propietario
+              autoriza expresamente leer sus conversaciones. Se copian las bases en solo lectura y quedan firmadas
+              con SHA-256.
             </span>
           </label>
 

@@ -211,6 +211,15 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
             ("Administradores", ", ".join(an.device_admins) or "ninguno"),
         ]))
 
+    for m in report.messaging:
+        story.append(Paragraph(_txt(f"Mensajería: {m.app}"), h2))
+        story.append(kv_table([
+            ("Fuente", f"{m.source} (SHA-256 {m.source_sha256})"),
+            ("Mensajes / chats / eliminados", f"{m.messages} / {m.chats} / {m.deleted}"),
+            ("Período (UTC-06:00)", f"{m.first} a {m.last}"),
+            ("CSV exportado", f"{m.csv_path} (SHA-256 {m.csv_sha256})"),
+        ]))
+
     sim = report.sim
     if sim is not None:
         story.append(Paragraph("SIM física y eSIM", h2))

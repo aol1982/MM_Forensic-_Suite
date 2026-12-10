@@ -62,7 +62,7 @@ function FindingCard({ f }: { f: Finding }) {
   );
 }
 
-type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "steps" | "sim" | "android";
+type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "steps" | "sim" | "android" | "chats";
 
 interface Props {
   report: ScanReport;
@@ -98,6 +98,7 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
         { id: "findings", label: "Hallazgos", count: report.findings.length },
         { id: "android", label: "Equipo" },
         { id: "apps", label: "Aplicaciones", count: report.apps.filter((a) => a.origin !== "system").length },
+        ...(report.messaging?.length ? [{ id: "chats" as Tab, label: "Mensajería", count: report.messaging.length }] : []),
       ]
     : isSim
     ? [
@@ -352,6 +353,29 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
                 {list.map((c) => (
                   <p key={c} className="pl-3 text-slate-200">{c}</p>
                 ))}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "chats" && (
+          <div className="selectable space-y-4">
+            {report.messaging.map((m) => (
+              <div key={m.app} className="rounded-lg border border-ink-700/60 bg-ink-850/60 px-4 py-3 text-sm text-slate-300">
+                <p className="text-white">
+                  {m.app}: {m.messages} mensajes · {m.chats} chats · {m.deleted} eliminados
+                </p>
+                <p className="font-mono text-[11px] text-slate-500">
+                  {m.first} → {m.last} · fuente {m.source} SHA-256 {m.source_sha256.slice(0, 16)}…
+                </p>
+                <p className="font-mono text-[11px] text-slate-500">CSV: {m.csv_path}</p>
+                <ul className="mt-2 space-y-0.5 font-mono text-[12px]">
+                  {m.top_chats.map((c) => (
+                    <li key={c.chat}>
+                      {c.name || c.chat} — {c.messages} mensajes (último {c.last})
+                    </li>
+                  ))}
+                </ul>
               </div>
             ))}
           </div>

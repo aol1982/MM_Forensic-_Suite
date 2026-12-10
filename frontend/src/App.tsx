@@ -104,7 +104,7 @@ export default function App() {
       )}
 
       {androidDialog && (
-        <AndroidDialog load={engine.getAndroidDevices} start={engine.startAndroidScan} onClose={() => setAndroidDialog(false)} />
+        <AndroidDialog load={engine.getAndroidDevices} start={engine.startAndroidScan} startChats={engine.startAndroidChats} onClose={() => setAndroidDialog(false)} />
       )}
 
       {suite && (

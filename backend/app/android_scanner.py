@@ -376,3 +376,133 @@ class AndroidScan:
             (reports / f"{self.report.scan_id}.json").write_text(self.report.model_dump_json(indent=2), encoding="utf-8")
         except OSError as exc:
             log.warning("No se pudo guardar el informe: %s", exc)
+
+
+CHAT_APPS = [("com.whatsapp", "WhatsApp"), ("com.whatsapp.w4b", "WhatsApp Business")]
+CHAT_STEPS = [
+    ("root", "Comprobar acceso root"),
+    ("copy", "Copiar bases de mensajes (solo lectura)"),
+    ("analyze", "Analizar y exportar los chats"),
+]
+
+
+class AndroidChatsScan:
+    """Extracción de chats de WhatsApp en un Android con root, con autorización expresa.
+
+    Solo copia una lista cerrada de ficheros (`msgstore.db`, `wa.db` y sus -wal/-shm) con
+    `su -c cat`; no modifica nada en el equipo. Cada copia y cada CSV llevan SHA-256.
+    """
+
+    def __init__(self, serial: str, work_dir: Path, client: AdbClient | None = None,
+                 authorized: bool = False, wireless: bool = False) -> None:
+        self.client = client or AdbClient()
+        self.work_dir = work_dir
+        self.serial = serial
+        self.authorized = authorized
+        self.report = ScanReport(
+            scan_id=uuid.uuid4().hex[:12], kind="android", udid=f"android:{serial}",
+            device=DeviceInfo(udid=serial, connection="Wi-Fi" if wireless else "USB", os_name="Android"),
+            started_at=_now(), steps=[StepStatus(id=i, label=l) for i, l in CHAT_STEPS],
+            android=AndroidInfo(serial=serial, wireless=wireless),
+        )
+
+    def _step(self, sid: str) -> StepStatus:
+        return next(s for s in self.report.steps if s.id == sid)
+
+    async def run(self, progress: ProgressCallback) -> ScanReport:
+        from .messaging import analyze_whatsapp, sha256_file
+
+        r = self.report
+        evidence = self.work_dir / "android" / r.scan_id
+        F = r.findings
+        try:
+            if not self.authorized:
+                raise AdbError("Falta la autorización expresa del propietario para extraer chats")
+            if not self.client.available:
+                raise AdbError("No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB.")
+
+            st = self._step("root")
+            st.status = "running"
+            await progress(r, 5, "Comprobando acceso root…")
+            ident = await self.client.root_id(self.serial)
+            if not ident:
+                st.status, st.detail = "error", "Sin root"
+                F.append(Finding(
+                    severity="warning", category="android", title="El equipo no entrega acceso root",
+                    detail="Sin root, Android no permite leer las bases de los chats por ADB. Opciones: analizar una "
+                           "copia que ya tengas de `msgstore.db`, o usar una extracción completa hecha con otra herramienta.",
+                ))
+                r.status = "finished"
+                r.finished_at = _now()
+                for s in r.steps:
+                    if s.status == "pending":
+                        s.status, s.detail = "skipped", "Requiere root"
+                self._save()
+                await progress(r, 100, "Sin root: no se extrajeron chats")
+                return r
+            st.status, st.detail = "done", ident[:60]
+
+            st = self._step("copy")
+            st.status = "running"
+            await progress(r, 25, "Copiando bases de mensajes…")
+            copied: dict[str, list[Path]] = {}
+            for pkg, label in CHAT_APPS:
+                folder = evidence / pkg
+                for name in ("msgstore.db", "msgstore.db-wal", "msgstore.db-shm", "wa.db"):
+                    dest = folder / name
+                    ok = await self.client.copy_root_file(self.serial, f"/data/data/{pkg}/databases/{name}", dest)
+                    if ok:
+                        copied.setdefault(pkg, []).append(dest)
+                        r.artifacts[str(dest)] = sha256_file(dest)
+            st.status, st.detail = "done", f"{sum(len(v) for v in copied.values())} fichero(s)"
+            if not copied:
+                F.append(Finding(severity="info", category="android", title="No se encontraron bases de WhatsApp",
+                                 detail="WhatsApp no está instalada o no tiene datos accesibles en este usuario."))
+
+            st = self._step("analyze")
+            st.status = "running"
+            await progress(r, 60, "Analizando los chats…")
+            for pkg, label in CHAT_APPS:
+                db = evidence / pkg / "msgstore.db"
+                if pkg not in copied or not db.exists():
+                    continue
+                try:
+                    summary = analyze_whatsapp(db, evidence / pkg, app=label)
+                    r.messaging.append(summary)
+                    r.artifacts[summary.csv_path] = summary.csv_sha256
+                    F.append(Finding(
+                        severity="info", category="android", title=f"{label}: {summary.messages} mensajes en {summary.chats} chats",
+                        detail=f"Del {summary.first or '-'} al {summary.last or '-'} (UTC-06:00). "
+                               f"{summary.deleted} mensajes eliminados con rastro. CSV firmado con SHA-256.",
+                        evidence={"fuente": summary.source, "sha256_fuente": summary.source_sha256,
+                                  "csv": summary.csv_path, "sha256_csv": summary.csv_sha256},
+                    ))
+                except Exception as exc:
+                    F.append(Finding(severity="warning", category="android", title=f"No se pudo analizar {label}",
+                                     detail=str(exc)))
+            st.status = "done"
+            F.append(Finding(
+                severity="info", category="android", title="Alcance de la extracción de chats",
+                detail="Se leyeron solo las bases de WhatsApp. Telegram y Signal no se analizan: Signal cifra su base "
+                       "con una clave del almacén seguro del sistema. Los mensajes eliminados y vaciados pueden no "
+                       "conservarse. Los archivos multimedia no se copiaron.",
+            ))
+            r.status = "finished"
+        except Exception as exc:
+            log.exception("Extracción de chats fallida")
+            r.status, r.error = "failed", str(exc)
+            for s in r.steps:
+                if s.status == "running":
+                    s.status, s.detail = "error", str(exc)
+        r.finished_at = _now()
+        self._save()
+        await progress(r, 100, "Extracción de chats completada" if r.status == "finished" else "Extracción con errores")
+        return r
+
+    def _save(self) -> None:
+        try:
+            reports = self.work_dir / "reports"
+            reports.mkdir(parents=True, exist_ok=True)
+            (reports / f"{self.report.scan_id}.json").write_text(self.report.model_dump_json(indent=2), encoding="utf-8")
+        except OSError as exc:
+            log.warning("No se pudo guardar el informe: %s", exc)

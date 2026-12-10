@@ -59,7 +59,7 @@ from app.models import (
 from app.quick_scan import QuickScan
 from app.sim_scanner import SimScan
 from app.adb_client import AdbClient, AdbError, validate_serial
-from app.android_scanner import AndroidScan
+from app.android_scanner import AndroidChatsScan, AndroidScan
 from app.suite import (SuiteError, SuitePipeline, SuiteRequest, case_info, default_cases_dir,
                        module_availability)
 from app.reporting import export_report
@@ -237,6 +237,43 @@ def create_app(settings: Settings) -> FastAPI:
             await manager.broadcast("scan_finished", report.model_dump(mode="json"))
 
         running[scan.report.udid] = asyncio.create_task(runner(), name=f"android-{serial}")
+        return scan.report
+
+    @app.post("/api/android/{serial}/chats", response_model=ScanReport, dependencies=auth)
+    async def start_android_chats(serial: str, body: dict) -> ScanReport:
+        """Extrae chats de WhatsApp de un Android con root. Exige `authorized: true` del propietario."""
+        try:
+            validate_serial(serial)
+        except AdbError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if body.get("authorized") is not True:
+            raise HTTPException(400, "Falta la autorización expresa del propietario")
+        client = AdbClient()
+        if not client.available:
+            raise HTTPException(503, "No se encontró adb. Instala Android Platform-Tools o define MMFS_ADB.")
+        try:
+            listed = {d["serial"]: d for d in await client.devices()}
+        except AdbError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        entry = listed.get(serial)
+        if not entry or entry["state"] != "device":
+            raise HTTPException(409, "El equipo Android no está listo (conéctalo y autoriza la depuración USB)")
+        scan = AndroidChatsScan(serial, settings.work_dir, client, authorized=True, wireless=entry["wireless"])
+        scans[scan.report.scan_id] = scan.report
+
+        async def progress(report: ScanReport, percent: int, message: str) -> None:
+            await manager.broadcast("scan_progress", {
+                "scan_id": report.scan_id, "udid": report.udid, "kind": report.kind,
+                "percent": percent, "message": message,
+                "steps": [st.model_dump() for st in report.steps],
+            })
+
+        async def runner() -> None:
+            log.info("Extracción de chats Android iniciada (%s)", scan.report.scan_id)
+            report = await scan.run(progress)
+            await manager.broadcast("scan_finished", report.model_dump(mode="json"))
+
+        running[scan.report.udid] = asyncio.create_task(runner(), name=f"android-chats-{serial}")
         return scan.report
 
     @app.post("/api/devices/{udid}/sim-scan", response_model=ScanReport, dependencies=auth)
@@ -722,6 +759,7 @@ def selfcheck() -> int:
         "app.sim_scanner",
         "app.adb_client",
         "app.android_scanner",
+        "app.messaging",
         "app.suite",
         "forense.adquisicion_ios",
         "forense.procesador",

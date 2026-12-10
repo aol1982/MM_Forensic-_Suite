@@ -201,6 +201,20 @@ export interface SimInfo {
   lines: SimLine[];
 }
 
+export interface MessagingSummary {
+  app: string;
+  source: string;
+  source_sha256: string;
+  chats: number;
+  messages: number;
+  deleted: number;
+  first: string;
+  last: string;
+  top_chats: { chat: string; name: string; messages: number; last: string }[];
+  csv_path: string;
+  csv_sha256: string;
+}
+
 export interface AndroidInfo {
   serial: string;
   model: string | null;
@@ -248,6 +262,7 @@ export interface ScanReport {
   ioc_sources: IocSource[];
   sim: SimInfo | null;
   android: AndroidInfo | null;
+  messaging: MessagingSummary[];
   steps: StepStatus[];
   findings: Finding[];
   apps: AppRecord[];

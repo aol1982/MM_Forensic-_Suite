@@ -176,6 +176,20 @@ class AndroidInfo(BaseModel):
     settings: dict = Field(default_factory=dict)
 
 
+class MessagingSummary(BaseModel):
+    app: str
+    source: str
+    source_sha256: str
+    chats: int = 0
+    messages: int = 0
+    deleted: int = 0
+    first: str = ""
+    last: str = ""
+    top_chats: list[dict] = Field(default_factory=list)
+    csv_path: str = ""
+    csv_sha256: str = ""
+
+
 class IocSource(BaseModel):
     """Paquete STIX2 de indicadores contra el que se comparó el análisis."""
     name: str
@@ -202,6 +216,7 @@ class ScanReport(BaseModel):
     ioc_update: str = ""
     sim: SimInfo | None = None
     android: AndroidInfo | None = None
+    messaging: list[MessagingSummary] = Field(default_factory=list)
     steps: list[StepStatus] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     apps: list[AppRecord] = Field(default_factory=list)

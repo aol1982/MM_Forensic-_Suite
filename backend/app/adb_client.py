@@ -31,6 +31,12 @@ READ_ONLY_PM = {"list", "path", "dump"}
 SAFE_PATH_RE = re.compile(r"^/(proc/(version|meminfo|cpuinfo)|system/(bin|xbin)/su|sbin/su|system/app/Superuser\.apk)$")
 
 
+# Ficheros que el módulo de mensajería puede copiar con root (lista cerrada, sin comodines).
+ROOT_COPY_RE = re.compile(
+    r"^/data/data/(com\.whatsapp|com\.whatsapp\.w4b)/databases/(msgstore|wa)\.db(-wal|-shm)?$"
+)
+
+
 class AdbError(Exception):
     pass
 
@@ -124,6 +130,47 @@ class AdbClient:
         validate_serial(serial)
         validate_shell(list(args))
         return await self._exec("-s", serial, "shell", *args, timeout=timeout)
+
+    async def root_id(self, serial: str) -> str | None:
+        """Devuelve la salida de `su -c id` si el shell obtiene root; None si no hay root."""
+        validate_serial(serial)
+        try:
+            res = await self._exec("-s", serial, "shell", "su", "-c", "id", timeout=30)
+        except AdbError:
+            return None
+        return res.stdout.strip() if res.ok and "uid=0" in res.stdout else None
+
+    async def copy_root_file(self, serial: str, remote: str, dest: Path, timeout: int = 600) -> bool:
+        """Copia un fichero de la lista cerrada con `su -c cat`. False si no existe o está vacío."""
+        validate_serial(serial)
+        if not ROOT_COPY_RE.match(remote):
+            raise AdbError("Ruta no permitida para la copia con root")
+        if not self.adb_path:
+            raise AdbError("No se encontró adb.")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        proc = await asyncio.create_subprocess_exec(
+            self.adb_path, "-s", serial, "exec-out", "su", "-c", f"cat {remote}",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        total = 0
+        try:
+            async def pump() -> None:
+                nonlocal total
+                assert proc.stdout is not None
+                with open(dest, "wb") as fh:
+                    while chunk := await proc.stdout.read(1 << 20):
+                        fh.write(chunk)
+                        total += len(chunk)
+
+            await asyncio.wait_for(asyncio.gather(pump(), proc.wait()), timeout)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise AdbError("La copia superó el tiempo límite") from None
+        if total == 0:
+            dest.unlink(missing_ok=True)
+            return False
+        return True
 
     async def version(self) -> str:
         res = await self._exec("version", timeout=10)
