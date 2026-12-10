@@ -123,6 +123,10 @@ primera y última vez, bytes por Wi-Fi y datos móviles) a un CSV con SHA-256. i
 destino** en la copia ni en ningún historial accesible; para ver IP hace falta una captura en vivo (servicio `pcapd`)
 o el sysdiagnose.
 
+**Captura de IP en vivo (iPhone/iPad).** El botón «Captura de IP» registra por USB (servicio `pcapd`, 1 a 10 min, solo
+metadatos, con autorización del propietario) a qué IP públicas se conecta el equipo, por app y puerto. Es una captura en
+vivo, no un historial; aún no se ha probado con un equipo real.
+
 ## Módulo Android (ADB, solo lectura)
 
 Reescritura en Python del extractor ADB: no usa intérprete de comandos, valida el número de serie, solo permite órdenes

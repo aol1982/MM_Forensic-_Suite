@@ -125,7 +125,7 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
     <section className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-ink-700/70 px-5 py-3">
         <h2 className="panel-title">
-          {isAndroid ? "Resultados del análisis Android" : isSim ? "Resultados del análisis SIM / eSIM" : suite ? "Resultados de MM Forensic Suite" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}
+          {report.kind === "traffic" ? "Resultados de la captura de IP" : isAndroid ? "Resultados del análisis Android" : isSim ? "Resultados del análisis SIM / eSIM" : suite ? "Resultados de MM Forensic Suite" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}
         </h2>
         <div className="flex items-center gap-3">
           <span className="font-mono text-[11px] text-slate-500">

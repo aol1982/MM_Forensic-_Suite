@@ -14,6 +14,7 @@ import { ExportDialog } from "./components/ExportDialog";
 import { CleanupDialog } from "./components/CleanupDialog";
 import { SuiteDialog } from "./components/SuiteDialog";
 import { AndroidDialog } from "./components/AndroidDialog";
+import { TrafficDialog } from "./components/TrafficDialog";
 import type { ScanReport } from "./types";
 
 const SIN_EQUIPO = "sin-equipo";
@@ -23,6 +24,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [deepDialog, setDeepDialog] = useState(false);
   const [androidDialog, setAndroidDialog] = useState(false);
+  const [trafficDialog, setTrafficDialog] = useState(false);
   const [exportDialog, setExportDialog] = useState(false);
   const [explorer, setExplorer] = useState(false);
   const [cleanupDialog, setCleanupDialog] = useState(false);
@@ -63,7 +65,9 @@ export default function App() {
       onOpenViewer={r.kind === "suite" && r.output_dir ? () => engine.openViewer(r.output_dir!) : undefined}
       onOpenCase={r.output_dir ? () => engine.reveal(r.output_dir!) : undefined}
       onRescan={() =>
-        r.kind === "android"
+        r.kind === "traffic"
+          ? setTrafficDialog(true)
+          : r.kind === "android"
           ? setAndroidDialog(true)
           : r.kind === "suite"
           ? setSuite({ mode: "custom", withDevice: r.udid !== SIN_EQUIPO })
@@ -100,6 +104,14 @@ export default function App() {
           load={engine.getBackupEncryption}
           start={engine.startDeepExtraction}
           onClose={() => setDeepDialog(false)}
+        />
+      )}
+
+      {trafficDialog && device && (
+        <TrafficDialog
+          deviceName={device.device_name ?? device.udid}
+          start={(s) => engine.startTrafficScan(device.udid, s)}
+          onClose={() => setTrafficDialog(false)}
         />
       )}
 
@@ -177,6 +189,9 @@ export default function App() {
                   onClick={() => device && engine.startSimScan(device.udid)}
                 >
                   Análisis SIM / eSIM
+                </button>
+                <button className="btn-ghost" disabled={!canScan} onClick={() => setTrafficDialog(true)}>
+                  Captura de IP
                 </button>
                 <button className="btn-ghost" disabled={!ready || !!androidRun} onClick={() => setAndroidDialog(true)}>
                   Android

@@ -58,6 +58,7 @@ from app.models import (
 )
 from app.quick_scan import QuickScan
 from app.sim_scanner import SimScan
+from app.traffic_scanner import TrafficScan
 from app.adb_client import AdbClient, AdbError, validate_serial
 from app.android_scanner import AndroidChatsScan, AndroidScan
 from app.suite import (SuiteError, SuitePipeline, SuiteRequest, case_info, default_cases_dir,
@@ -274,6 +275,33 @@ def create_app(settings: Settings) -> FastAPI:
             await manager.broadcast("scan_finished", report.model_dump(mode="json"))
 
         running[scan.report.udid] = asyncio.create_task(runner(), name=f"android-chats-{serial}")
+        return scan.report
+
+    @app.post("/api/devices/{udid}/traffic-scan", response_model=ScanReport, dependencies=auth)
+    async def start_traffic_scan(udid: str, body: dict) -> ScanReport:
+        """Captura en vivo de IP de destino por USB. Exige `authorized: true` y limita la duración a 10 min."""
+        if body.get("authorized") is not True:
+            raise HTTPException(400, "Falta la autorización expresa del propietario")
+        device = await _trusted_device(udid)
+        try:
+            seconds = int(body.get("seconds", 120))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Duración no válida") from None
+        scan = TrafficScan(udid, settings.work_dir, DeviceServices, seconds=seconds, device=device, authorized=True)
+        scans[scan.report.scan_id] = scan.report
+
+        async def progress(report: ScanReport, percent: int, message: str) -> None:
+            await manager.broadcast("scan_progress", {
+                "scan_id": report.scan_id, "udid": report.udid, "kind": report.kind,
+                "percent": percent, "message": message,
+                "steps": [st.model_dump() for st in report.steps],
+            })
+
+        async def runner() -> None:
+            report = await scan.run(progress)
+            await manager.broadcast("scan_finished", report.model_dump(mode="json"))
+
+        running[udid] = asyncio.create_task(runner(), name=f"traffic-{udid}")
         return scan.report
 
     @app.post("/api/devices/{udid}/sim-scan", response_model=ScanReport, dependencies=auth)
@@ -748,6 +776,7 @@ def selfcheck() -> int:
         "pymobiledevice3.services.afc",
         "pymobiledevice3.services.crash_reports",
         "pymobiledevice3.services.mobile_config",
+        "pymobiledevice3.services.pcapd",
         "pymobiledevice3.__main__",
         "mvt.common.indicators",
         "mvt.common.updates",
@@ -757,6 +786,7 @@ def selfcheck() -> int:
         "app.deep_extraction",
         "app.reporting",
         "app.sim_scanner",
+        "app.traffic_scanner",
         "app.adb_client",
         "app.android_scanner",
         "app.messaging",

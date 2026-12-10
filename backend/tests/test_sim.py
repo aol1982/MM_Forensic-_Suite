@@ -105,3 +105,49 @@ def test_scan_twice_uses_history(tmp_path):
     second = asyncio.run(SimScan("U1", tmp_path, FakeSvc, device=dev).run(progress))
     assert any(f.severity == "clean" for f in second.findings)
     assert len(SimHistory(tmp_path).load("U1")) == 2
+
+
+def _ipv4_frame(src, dst, proto, sport, dport):
+    import socket
+    import struct
+
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 40, 0, 0, 64, proto, 0, socket.inet_aton(src), socket.inet_aton(dst))
+    return b"\x00" * 12 + b"\x08\x00" + ip + struct.pack("!HH", sport, dport) + b"\x00" * 16
+
+
+def test_traffic_parse_and_summary():
+    from app.traffic_scanner import parse_frame, summarize
+
+    p = parse_frame(_ipv4_frame("10.0.0.5", "93.184.216.34", 6, 50000, 443))
+    assert p["dst"] == "93.184.216.34" and p["dport"] == 443 and p["proto"] == "tcp"
+    assert parse_frame(b"\x00" * 10) is None
+    p["app"], p["ts"] = "Safari", 1.0
+    q = dict(p, dst="10.0.0.5", src="93.184.216.34", sport=443, dport=50000, ts=2.0)
+    flows = summarize([p, q, dict(p, dst="192.168.1.9", ts=3.0)])
+    assert list(flows) == ["93.184.216.34"] and flows["93.184.216.34"]["packets"] == 2
+
+
+def test_traffic_scan_requires_authorization(tmp_path):
+    from app.traffic_scanner import TrafficScan
+
+    class Svc:
+        def __init__(self, u):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            pass
+
+        async def capture_packets(self, seconds, tick):
+            yield _ipv4_frame("10.0.0.5", "93.184.216.34", 6, 5, 8080), "Mail"
+
+    async def progress(*_):
+        pass
+
+    r = asyncio.run(TrafficScan("U", tmp_path, Svc, authorized=False).run(progress))
+    assert r.status == "failed"
+    r = asyncio.run(TrafficScan("U", tmp_path, Svc, authorized=True).run(progress))
+    assert r.status == "finished"
+    assert any("1 dirección" in f.title for f in r.findings) and any("poco habituales" in f.title for f in r.findings)

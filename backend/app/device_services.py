@@ -6,6 +6,8 @@ API entre versiones de la librería. Todas las operaciones son de solo lectura.
 """
 from __future__ import annotations
 
+import asyncio
+
 import logging
 import posixpath
 from datetime import datetime
@@ -89,6 +91,54 @@ class DeviceServices:
         except Exception as exc:  # iOS 17.4+ restringe MobileGestalt
             log.info("MobileGestalt no disponible para la SIM: %s", exc)
         return {"lockdown": related, "mobilegestalt": gestalt, "product_type": product_type}
+
+    # ------------------------------------------------- captura de tráfico
+    async def capture_packets(self, seconds: int, tick: Any = None):
+        """Genera (bytes, app) de los paquetes que ve pcapd durante `seconds`. Solo metadatos útiles."""
+        import time as _t
+
+        from pymobiledevice3.services.pcapd import PcapdService
+
+        svc = PcapdService(self.lockdown)
+        deadline = _t.monotonic() + seconds
+        start, count, last_tick = _t.monotonic(), 0, 0.0
+        stream = svc.watch()
+
+        def unpack(pkt: Any) -> tuple[bytes, str | None]:
+            app = None
+            for name in ("comm", "procname", "process_name", "process"):
+                v = getattr(pkt, name, None)
+                if isinstance(v, str) and v:
+                    app = v
+                    break
+            data = getattr(pkt, "data", None)
+            raw = bytes(data) if isinstance(data, (bytes, bytearray)) else bytes(pkt)
+            return raw, app
+
+        if hasattr(stream, "__aiter__"):
+            it = stream.__aiter__()
+            while _t.monotonic() < deadline:
+                try:
+                    pkt = await asyncio.wait_for(it.__anext__(), max(0.1, deadline - _t.monotonic()))
+                except (asyncio.TimeoutError, StopAsyncIteration):
+                    break
+                count += 1
+                yield unpack(pkt)
+                if tick and _t.monotonic() - last_tick > 2:
+                    last_tick = _t.monotonic()
+                    await tick(count, last_tick - start)
+        else:
+            it = iter(stream)
+            sentinel = object()
+            while _t.monotonic() < deadline:
+                pkt = await asyncio.to_thread(next, it, sentinel)
+                if pkt is sentinel:
+                    break
+                count += 1
+                yield unpack(pkt)
+                if tick and _t.monotonic() - last_tick > 2:
+                    last_tick = _t.monotonic()
+                    await tick(count, last_tick - start)
 
     # ---------------------------------------------------------- perfiles
     async def profiles(self) -> dict:

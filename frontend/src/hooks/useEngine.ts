@@ -361,6 +361,32 @@ export function useEngine() {
     [log],
   );
 
+  /** Captura en vivo de IP de destino en un iPhone/iPad. Devuelve null si arrancó, o el error. */
+  const startTrafficScan = useCallback(
+    async (udid: string, seconds: number): Promise<string | null> => {
+      if (!client.current) return "Motor no disponible";
+      try {
+        const r = await client.current.post<ScanReport>(`/api/devices/${encodeURIComponent(udid)}/traffic-scan`, {
+          authorized: true,
+          seconds,
+        });
+        setScanReports((prev) => {
+          const next = { ...prev };
+          delete next[udid];
+          return next;
+        });
+        setScanProgress((prev) => ({
+          ...prev,
+          [udid]: { scan_id: r.scan_id, udid, kind: "traffic", percent: 0, message: "Iniciando captura…", steps: r.steps },
+        }));
+        return null;
+      } catch (e) {
+        return String(e).replace(/^Error:\s*/, "");
+      }
+    },
+    [],
+  );
+
   const getBackupEncryption = useCallback(async (udid: string) => {
     if (!client.current) throw new Error("Motor no disponible");
     return client.current.get<BackupEncryptionStatus>(`/api/devices/${encodeURIComponent(udid)}/backup-encryption`);
@@ -537,6 +563,7 @@ export function useEngine() {
     scanReports,
     startQuickScan,
     startSimScan,
+    startTrafficScan,
     getAndroidDevices,
     startAndroidScan,
     startAndroidChats,

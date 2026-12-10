@@ -250,7 +250,7 @@ export interface AndroidDevices {
 
 export interface ScanReport {
   scan_id: string;
-  kind: "quick" | "deep" | "sim" | "suite" | "android";
+  kind: "quick" | "deep" | "sim" | "suite" | "android" | "traffic";
   udid: string;
   device: DeviceInfo | null;
   started_at: string;
@@ -279,7 +279,7 @@ export interface ScanReport {
 export interface ScanProgress {
   scan_id: string;
   udid: string;
-  kind?: "quick" | "deep" | "sim" | "suite" | "android";
+  kind?: "quick" | "deep" | "sim" | "suite" | "android" | "traffic";
   percent: number;
   message: string;
   steps: StepStatus[];
