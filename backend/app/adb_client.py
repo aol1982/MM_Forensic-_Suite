@@ -28,7 +28,7 @@ READ_ONLY_SHELL = {
 # Subórdenes de `pm` permitidas
 READ_ONLY_PM = {"list", "path", "dump"}
 # `ls`/`cat` limitados a rutas informativas
-SAFE_PATH_RE = re.compile(r"^/(proc/(version|meminfo|cpuinfo)|system/(bin|xbin)/su|sbin/su|system/app/Superuser\.apk)$")
+SAFE_PATH_RE = re.compile(r"^/(proc/(version|meminfo|cpuinfo|net/(tcp|tcp6|udp|udp6))|system/(bin|xbin)/su|sbin/su|system/app/Superuser\.apk)$")
 
 
 # Ficheros que el módulo de mensajería puede copiar con root (lista cerrada, sin comodines).
@@ -90,6 +90,8 @@ def validate_shell(args: list[str]) -> None:
         raise AdbError("settings solo admite get/list")
     if args[0] == "dumpsys" and any(a.startswith("-") and a not in ("-l",) for a in args[1:2]):
         raise AdbError("Opción de dumpsys no permitida")
+    if args[0] == "ip" and args[1:] not in (["-o", "addr"], ["-o", "route"], ["-o", "neigh"], ["route", "show", "table", "all"]):
+        raise AdbError("ip solo admite consultas de direcciones, rutas y vecinos")
     if args[0] in ("ls", "cat", "which"):
         paths = [a for a in args[1:] if not a.startswith("-")]
         if args[0] != "which" and not all(SAFE_PATH_RE.match(p) for p in paths):

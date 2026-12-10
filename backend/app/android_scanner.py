@@ -30,6 +30,7 @@ STEPS = [
     ("apps", "Aplicaciones instaladas"),
     ("controls", "Accesibilidad, administradores y notificaciones"),
     ("network", "Red, proxy y depuración"),
+    ("connections", "Conexiones y direcciones IP"),
     ("sim", "SIM y operadora"),
 ]
 ProgressCallback = Callable[[ScanReport, int, str], Any]
@@ -81,6 +82,48 @@ def parse_packages(text: str) -> dict[str, dict]:
 
 def parse_device_admins(text: str) -> list[str]:
     return sorted({m.group(1) for m in re.finditer(r"ComponentInfo\{([^}/\s]+/[^}\s]+)\}", text)})
+
+
+TCP_STATES = {"01": "ESTABLECIDA", "02": "SYN_ENVIADO", "06": "TIME_WAIT", "07": "CERRADA", "08": "CLOSE_WAIT", "0A": "ESCUCHA"}
+
+
+def _hex_ip(h: str) -> str:
+    import ipaddress
+
+    raw = bytes.fromhex(h)
+    # /proc/net guarda cada palabra de 32 bits en orden del procesador (little-endian)
+    fixed = b"".join(raw[i:i + 4][::-1] for i in range(0, len(raw), 4))
+    return str(ipaddress.ip_address(fixed))
+
+
+def parse_proc_net(text: str, proto: str) -> list[dict]:
+    out: list[dict] = []
+    for line in text.splitlines()[1:]:
+        f = line.split()
+        if len(f) < 8 or ":" not in f[1] or ":" not in f[2]:
+            continue
+        try:
+            lip, lport = f[1].split(":")
+            rip, rport = f[2].split(":")
+            state = TCP_STATES.get(f[3].upper(), f[3]) if proto.startswith("tcp") else (
+                "ESTABLECIDA" if f[3] == "01" else "SIN_CONEXIÓN")
+            out.append({"proto": proto, "local_ip": _hex_ip(lip), "local_port": int(lport, 16),
+                        "remote_ip": _hex_ip(rip), "remote_port": int(rport, 16), "state": state, "uid": int(f[7])})
+        except (ValueError, IndexError):
+            continue
+    return out
+
+
+def is_private_ip(ip: str) -> bool:
+    import ipaddress
+
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
+    return a.is_private or a.is_loopback or a.is_link_local or a.is_unspecified or a.is_multicast
 
 
 def parse_patch_date(value: str | None) -> date | None:
@@ -158,6 +201,7 @@ class AndroidScan:
                 ("apps", "Listando aplicaciones…", self._apps),
                 ("controls", "Revisando permisos especiales…", self._controls),
                 ("network", "Revisando red y depuración…", self._network),
+                ("connections", "Leyendo conexiones de red activas…", self._connections),
                 ("sim", "Leyendo estado de la SIM…", self._sim),
             ], start=1):
                 st = await begin(i, sid, msg)
@@ -348,6 +392,58 @@ class AndroidScan:
             r.findings.append(Finding(severity="info", category="android", title="Instalación desde orígenes desconocidos permitida",
                                       detail="Ajuste global heredado; en Android reciente se concede por app."))
         return "ajustes revisados"
+
+    async def _connections(self) -> str:
+        """Instantánea de conexiones TCP/UDP y puertos en escucha, con la app dueña de cada una."""
+        a, r = self.report.android, self.report
+        assert a is not None
+        socks: list[dict] = []
+        for proto in ("tcp", "tcp6", "udp", "udp6"):
+            try:
+                text = await self._q(f"conexiones_{proto}", "cat", f"/proc/net/{proto}", timeout=20)
+            except AdbError:
+                continue
+            socks += parse_proc_net(text, proto)
+        if not socks:
+            r.findings.append(Finding(severity="info", category="red", title="No se pudo leer la tabla de conexiones",
+                                      detail="Android restringe /proc/net en algunos modelos o versiones."))
+            return "sin datos"
+        owners: dict[int, str] = {}
+        try:
+            for ln in (await self._q("paquetes_uid", "pm", "list", "packages", "-U", timeout=60)).splitlines():
+                m = re.match(r"package:(\S+)\s+uid:(\d+)", ln)
+                if m:
+                    owners.setdefault(int(m.group(2)), m.group(1))
+        except AdbError:
+            pass
+        for s_ in socks:
+            s_["app"] = owners.get(s_["uid"], f"uid {s_['uid']}")
+        remote = [x for x in socks if x["state"] == "ESTABLECIDA" and not is_private_ip(x["remote_ip"])]
+        listening = [x for x in socks if x["state"] == "ESCUCHA" and x["proto"].startswith("tcp")]
+        inbound = [x for x in socks if x["state"] == "ESTABLECIDA" and not is_private_ip(x["remote_ip"])
+                   and any(l["local_port"] == x["local_port"] for l in listening)]
+        by_ip: dict[str, set[str]] = {}
+        for x in remote:
+            by_ip.setdefault(x["remote_ip"], set()).add(f"{x['app']}:{x['remote_port']}")
+        r.findings.append(Finding(
+            severity="info", category="red", title=f"{len(by_ip)} dirección(es) IP pública(s) con conexión activa",
+            detail="Instantánea del momento del análisis; las conexiones cambian en segundos. Una IP no dice por sí "
+                   "sola si es legítima: consulta su propietario (whois) y repite con el equipo en uso.",
+            evidence={ip: sorted(v) for ip, v in sorted(by_ip.items())[:200]}))
+        if inbound:
+            r.findings.append(Finding(
+                severity="warning", category="red", title="Conexión entrante desde una IP pública a un puerto abierto del equipo",
+                detail="Un puerto del teléfono en escucha tiene un cliente externo conectado. Es raro en un teléfono "
+                       "normal: identifica la app y a quién pertenece la IP.",
+                evidence={"conexiones": [f"{x['remote_ip']}:{x['remote_port']} -> :{x['local_port']} ({x['app']})" for x in inbound]}))
+        open_ports = sorted({(x["local_port"], x["app"]) for x in listening if x["local_ip"] in ("0.0.0.0", "::", "::0")})
+        if open_ports:
+            r.findings.append(Finding(
+                severity="info", category="red", title=f"{len(open_ports)} puerto(s) TCP en escucha en todas las interfaces",
+                detail="Servicios que aceptan conexiones de la red (p. ej. 5555 es la depuración ADB por red).",
+                evidence={"puertos": [f"{p} ({app})" for p, app in open_ports]}))
+        a.settings["conexiones_ip_publicas"] = str(len(by_ip))
+        return f"{len(socks)} sockets · {len(by_ip)} IP públicas"
 
     async def _sim(self) -> str:
         a, r = self.report.android, self.report

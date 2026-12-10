@@ -62,6 +62,10 @@ class FakeClient(AdbClient):
             return AdbResult(0, "10.0.0.9:8080\n")
         if args[0] == "dumpsys":
             return AdbResult(0, "Admin ComponentInfo{com.bad.app/com.bad.app.Admin}\n")
+        if args[0] == "cat" and args[1] == "/proc/net/tcp":
+            return AdbResult(0, "  sl  local rem st\n   0: 0A00000A:D2F2 22DC1F5D:01BB 01 00000000:00000000 00:00000000 00000000 10123 0 2\n")
+        if args[:4] == ("pm", "list", "packages", "-U"):
+            return AdbResult(0, "package:com.bad.app uid:10123\n")
         if args[0] == "ls":
             return AdbResult(1, "No such file or directory\n")
         return AdbResult(0, "null\n")
@@ -101,11 +105,12 @@ def test_full_scan(tmp_path):
     assert "Administrador del dispositivo" in titles
     assert any(f.severity == "critical" and "com.bad.app" in f.title for f in r.findings)
     assert any("vigilancia" in f.title for f in r.findings)
+    assert any("dirección(es) IP pública" in f.title and "93.31.220.34" in str(f.evidence) for f in r.findings)
     assert r.artifacts and all(len(h) == 64 for h in r.artifacts.values())
     assert r.started_at.endswith("-06:00")
     assert r.udid == "android:SER1" and r.android.model == "Pixel 7"
     # nunca se ejecuta nada fuera de la lista de solo lectura
-    assert all(c[0] in {"getprop", "getenforce", "id", "pm", "settings", "dumpsys", "ls"} for c in scan.client.calls)
+    assert all(c[0] in {"getprop", "getenforce", "id", "pm", "settings", "dumpsys", "ls", "cat"} for c in scan.client.calls)
 
 
 def test_no_adb(tmp_path):
@@ -188,3 +193,27 @@ def test_chats_scan_needs_authorization_and_root(tmp_path):
 
     r = asyncio.run(AndroidChatsScan("S", tmp_path, NoRoot(), authorized=True).run(progress))
     assert r.status == "finished" and not r.messaging and any("root" in f.title for f in r.findings)
+
+
+def test_proc_net_parsing_and_ips():
+    from app.android_scanner import is_private_ip, parse_proc_net
+
+    text = """  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:15B3 00000000:0000 0A 00000000:00000000 00:00000000 00000000 10123 0 1
+   1: 0A00000A:D2F2 0101A8C0:01BB 01 00000000:00000000 00:00000000 00000000 10123 0 2
+   2: 0A00000A:D2F3 22DC1F5D:01BB 01 00000000:00000000 00:00000000 00000000 10200 0 3
+"""
+    s = parse_proc_net(text, "tcp")
+    assert s[0]["local_ip"] == "127.0.0.1" and s[0]["local_port"] == 5555 and s[0]["state"] == "ESCUCHA"
+    assert s[1]["remote_ip"] == "192.168.1.1" and s[1]["remote_port"] == 443
+    assert s[2]["remote_ip"] == "93.31.220.34" and not is_private_ip(s[2]["remote_ip"])
+    assert is_private_ip("10.0.0.1") and is_private_ip("fe80::1")
+
+
+def test_ip_command_restricted():
+    from app.adb_client import validate_shell
+
+    validate_shell(["ip", "-o", "addr"])
+    for bad in (["ip", "route", "add", "1.1.1.1"], ["ip", "link", "set", "down"]):
+        with pytest.raises(AdbError):
+            validate_shell(bad)
