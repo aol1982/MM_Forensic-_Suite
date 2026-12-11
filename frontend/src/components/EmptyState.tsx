@@ -1,4 +1,4 @@
-export function EmptyState({ ready }: { ready: boolean }) {
+export function EmptyState({ ready, adbError }: { ready: boolean; adbError?: string | null }) {
   return (
     <div className="panel relative grid min-h-[320px] place-items-center overflow-hidden p-10 text-center">
       <div className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:linear-gradient(var(--color-probe)_1px,transparent_1px),linear-gradient(90deg,var(--color-probe)_1px,transparent_1px)] [background-size:32px_32px]" />
@@ -11,13 +11,26 @@ export function EmptyState({ ready }: { ready: boolean }) {
           </svg>
         </div>
         <h2 className="text-lg font-semibold text-white">
-          {ready ? "Conecta un iPhone o iPad por USB" : "Preparando el motor forense…"}
+          {ready ? "Conecta el dispositivo por USB" : "Preparando el motor forense…"}
         </h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
-          {ready
-            ? "La detección es automática. Usa un cable de datos (no solo de carga) y, si es posible, conéctalo directamente a la computadora, sin hubs."
-            : "Verificando drivers USB y servicios del sistema."}
-        </p>
+        {ready ? (
+          <div className="mx-auto mt-3 max-w-lg space-y-2 text-left text-sm text-slate-400">
+            <p>
+              La suite detecta la marca y el modelo automáticamente y muestra las acciones disponibles para cada tipo de
+              equipo. Usa un cable de datos (no solo de carga), conectado directamente a la computadora.
+            </p>
+            <p>
+              <b className="text-slate-200">iPhone / iPad:</b> desbloquéalo y pulsa «Confiar» cuando lo pida.
+            </p>
+            <p>
+              <b className="text-slate-200">Android (Samsung, Xiaomi, Motorola, Huawei, Google…):</b> activa Ajustes ›
+              Opciones de desarrollador › Depuración USB y acepta la huella de esta computadora.
+            </p>
+            {adbError && <p className="text-caution">{adbError}</p>}
+          </div>
+        ) : (
+          <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">Verificando drivers USB y servicios del sistema.</p>
+        )}
       </div>
     </div>
   );

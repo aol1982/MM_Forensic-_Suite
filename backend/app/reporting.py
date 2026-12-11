@@ -86,7 +86,7 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
 
     d = report.device
     kind = {"deep": "Extracción profunda", "sim": "Análisis de SIM y eSIM",
-            "suite": "Ejecución de MM Forensic Suite", "android": "Análisis de equipo Android (ADB)", "traffic": "Captura de direcciones IP"}.get(report.kind, "Escaneo rápido")
+            "suite": "Ejecución de MM Forensic Suite", "android": "Análisis de equipo Android (ADB)", "android_deep": "Extracción profunda de equipo Android (ADB)", "traffic": "Captura de direcciones IP"}.get(report.kind, "Escaneo rápido")
     story: list = [
         Paragraph("Informe de auditoría forense", h1),
         Paragraph(_txt(f"{kind} de dispositivo iOS/iPadOS · ID {report.scan_id}"), small),

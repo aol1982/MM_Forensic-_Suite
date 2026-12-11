@@ -31,6 +31,19 @@ READ_ONLY_PM = {"list", "path", "dump"}
 SAFE_PATH_RE = re.compile(r"^/(proc/(version|meminfo|cpuinfo|net/(tcp|tcp6|udp|udp6))|system/(bin|xbin)/su|sbin/su|system/app/Superuser\.apk)$")
 
 
+# `ls` de la raíz del almacenamiento compartido (para la extracción profunda)
+SDCARD_ROOT_RE = re.compile(r"^/(sdcard|storage/emulated/0)/?$")
+# Lo que la extracción profunda puede copiar con `adb pull` (solo lectura en el equipo):
+# almacenamiento compartido y paquetes APK de las apps instaladas.
+PULL_RE = re.compile(r"^/(sdcard|storage/emulated/0)(/[^\x00]*)?$|^/data/app/[A-Za-z0-9._~=+\-/]+\.apk$")
+
+
+def validate_pull(remote: str) -> str:
+    if not PULL_RE.match(remote or "") or "/../" in f"{remote}/" or remote.endswith("/.."):
+        raise AdbError("Ruta no permitida para la copia")
+    return remote
+
+
 # Ficheros que el módulo de mensajería puede copiar con root (lista cerrada, sin comodines).
 ROOT_COPY_RE = re.compile(
     r"^/data/data/(com\.whatsapp|com\.whatsapp\.w4b)/databases/(msgstore|wa)\.db(-wal|-shm)?$"
@@ -145,6 +158,8 @@ def validate_shell(args: list[str]) -> None:
         raise AdbError("ip solo admite consultas de direcciones, rutas y vecinos")
     if args[0] in ("ls", "cat", "which"):
         paths = [a for a in args[1:] if not a.startswith("-")]
+        if args[0] == "ls" and paths and all(SDCARD_ROOT_RE.match(p) for p in paths):
+            return
         if args[0] != "which" and not all(SAFE_PATH_RE.match(p) for p in paths):
             raise AdbError("Ruta no permitida")
         if args[0] == "which" and not all(re.fullmatch(r"[a-z0-9_]+", p) for p in paths):
@@ -224,6 +239,31 @@ class AdbClient:
             dest.unlink(missing_ok=True)
             return False
         return True
+
+    async def pull(self, serial: str, remote: str, local: Path, timeout: int = 4 * 3600) -> AdbResult:
+        """Copia un fichero o carpeta del equipo (lista cerrada de rutas), conservando fechas (-a)."""
+        validate_serial(serial)
+        validate_pull(remote)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        return await self._exec("-s", serial, "pull", "-a", remote, str(local), timeout=timeout)
+
+    async def bugreport(self, serial: str, dest_zip: Path, timeout: int = 1800) -> AdbResult:
+        """Genera el informe de errores del sistema (registros, dumpsys, estado) en un .zip."""
+        validate_serial(serial)
+        dest_zip.parent.mkdir(parents=True, exist_ok=True)
+        return await self._exec("-s", serial, "bugreport", str(dest_zip), timeout=timeout)
+
+    async def describe(self, serial: str) -> dict:
+        """Marca, fabricante, modelo y versión de Android (getprop, solo lectura)."""
+        out: dict[str, str | None] = {}
+        for key, prop in (("manufacturer", "ro.product.manufacturer"), ("brand", "ro.product.brand"),
+                          ("model", "ro.product.model"), ("android_version", "ro.build.version.release")):
+            try:
+                val = (await self.shell(serial, "getprop", prop, timeout=10)).stdout.strip()
+            except AdbError:
+                val = ""
+            out[key] = val or None
+        return out
 
     async def version(self) -> str:
         res = await self._exec("version", timeout=10)

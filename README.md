@@ -147,6 +147,22 @@ la regla udev en Linux (`.deb`), así que no hay que instalar ni configurar nada
 las firma con SHA-256 y exporta los mensajes a un CSV (hora de Honduras). Telegram y Signal no se analizan: Signal cifra
 su base con una clave del almacén seguro del sistema. API: `POST /api/android/{serial}/chats`. API: `GET /api/android/devices`, `POST /api/android/{serial}/scan`.
 
+## Pantalla inicial: cualquier dispositivo
+
+Al abrir la suite se pide conectar el equipo. Se detectan a la vez iPhone/iPad (usbmux) y teléfonos o tabletas
+Android (ADB), con su **marca**, modelo y versión del sistema (Samsung, Xiaomi, Motorola, Huawei, Google…). Al
+seleccionar un equipo aparecen solo las acciones de su tipo:
+
+- **Apple:** escaneo rápido, SIM/eSIM, captura de IP, módulos y extracción profunda.
+- **Android:** análisis rápido, chats (root) y **extracción profunda**, con componentes seleccionables: análisis
+  forense, informe de errores del sistema (`adb bugreport`), almacenamiento compartido (fotos, descargas,
+  multimedia de apps, con fechas conservadas), APK de las apps del usuario y chats de WhatsApp (root). Se puede
+  elegir la carpeta de destino (aviso si supera el 50 % del espacio libre) y al final se calcula SHA-256 y MD5 de
+  cada fichero (`hashes.csv`). Solo lectura: `adb pull` sobre una lista cerrada de rutas.
+
+Varios equipos pueden trabajar al mismo tiempo: cada uno tiene su propio progreso e informe.
+API: `GET /api/android/{serial}/storage`, `POST /api/android/{serial}/deep-extraction`.
+
 ## Autoría, términos de uso y terceros
 
 © 2026 **Alfredo Molina**, MM Consulting. Términos en [LICENSE](LICENSE). Los componentes de terceros conservan sus propias licencias: [docs/AVISO_TERCEROS.md](docs/AVISO_TERCEROS.md).

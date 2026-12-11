@@ -13,7 +13,9 @@ import { ExplorerDialog } from "./components/ExplorerDialog";
 import { ExportDialog } from "./components/ExportDialog";
 import { CleanupDialog } from "./components/CleanupDialog";
 import { SuiteDialog } from "./components/SuiteDialog";
-import { AndroidDialog } from "./components/AndroidDialog";
+import { AndroidDeviceCard } from "./components/AndroidDeviceCard";
+import { AndroidDeepDialog } from "./components/AndroidDeepDialog";
+import { AndroidActionDialog } from "./components/AndroidActionDialog";
 import { TrafficDialog } from "./components/TrafficDialog";
 import type { ScanReport } from "./types";
 
@@ -23,7 +25,7 @@ export default function App() {
   const engine = useEngine();
   const [selected, setSelected] = useState<string | null>(null);
   const [deepDialog, setDeepDialog] = useState(false);
-  const [androidDialog, setAndroidDialog] = useState(false);
+  const [androidAction, setAndroidAction] = useState<"scan" | "chats" | "deep" | null>(null);
   const [trafficDialog, setTrafficDialog] = useState(false);
   const [exportDialog, setExportDialog] = useState(false);
   const [explorer, setExplorer] = useState(false);
@@ -31,27 +33,31 @@ export default function App() {
   const [suite, setSuite] = useState<{ mode: "deep" | "custom"; withDevice: boolean } | null>(null);
   const [exportReport, setExportReport] = useState<ScanReport | null>(null);
 
+  // Todos los equipos conectados: Apple (por usbmux) y Android (por ADB). La clave de un Android es
+  // «android:<serie>», la misma que usa el motor para su progreso e informes.
+  const androidDevices = engine.android?.devices ?? [];
+  const allIds = [...engine.devices.map((d) => d.udid), ...androidDevices.map((d) => `android:${d.serial}`)];
+  const idsKey = allIds.join("|");
+
   // Selecciona automáticamente el primer equipo conectado y limpia al desconectar.
   useEffect(() => {
-    const ids = engine.devices.map((d) => d.udid);
+    const ids = idsKey ? idsKey.split("|") : [];
     if (selected && !ids.includes(selected)) setSelected(ids[0] ?? null);
     else if (!selected && ids.length) setSelected(ids[0]);
-  }, [engine.devices, selected]);
+  }, [idsKey, selected]);
 
   const device = engine.devices.find((d) => d.udid === selected) ?? null;
+  const androidDevice = androidDevices.find((d) => `android:${d.serial}` === selected) ?? null;
   const needsTunnel = engine.devices.some((d) => d.requires_tunnel);
   const ready = engine.phase === "online";
-  const scanning = device ? engine.scanProgress[device.udid] : undefined;
-  const report = device ? engine.scanReports[device.udid] : undefined;
+  const scanning = selected ? engine.scanProgress[selected] : undefined;
+  const report = selected ? engine.scanReports[selected] : undefined;
   const canScan = device?.trust_state === "trusted" && !scanning;
+  const androidReady = androidDevice?.state === "device" && !scanning;
+  const total = allIds.length;
   // Ejecuciones sobre un caso ya adquirido, sin equipo conectado.
   const caseRun = engine.scanProgress[SIN_EQUIPO];
   const caseReport = engine.scanReports[SIN_EQUIPO];
-  const androidKey = (o: Record<string, unknown>) => Object.keys(o).find((k) => k.startsWith("android:"));
-  const androidRunKey = androidKey(engine.scanProgress);
-  const androidRun = androidRunKey ? engine.scanProgress[androidRunKey] : undefined;
-  const androidRepKey = androidKey(engine.scanReports);
-  const androidReport = androidRepKey ? engine.scanReports[androidRepKey] : undefined;
 
   const results = (r: ScanReport) => (
     <ScanResults
@@ -68,7 +74,9 @@ export default function App() {
         r.kind === "traffic"
           ? setTrafficDialog(true)
           : r.kind === "android"
-          ? setAndroidDialog(true)
+          ? setAndroidAction("scan")
+          : r.kind === "android_deep"
+          ? setAndroidAction("deep")
           : r.kind === "suite"
           ? setSuite({ mode: "custom", withDevice: r.udid !== SIN_EQUIPO })
           : r.kind === "deep"
@@ -116,8 +124,22 @@ export default function App() {
         />
       )}
 
-      {androidDialog && (
-        <AndroidDialog load={engine.getAndroidDevices} start={engine.startAndroidScan} startChats={engine.startAndroidChats} onClose={() => setAndroidDialog(false)} />
+      {androidAction === "deep" && androidDevice && (
+        <AndroidDeepDialog
+          device={androidDevice}
+          load={engine.getAndroidStorage}
+          start={engine.startAndroidDeep}
+          getFree={engine.getStorageFree}
+          onClose={() => setAndroidAction(null)}
+        />
+      )}
+      {(androidAction === "scan" || androidAction === "chats") && androidDevice && (
+        <AndroidActionDialog
+          device={androidDevice}
+          mode={androidAction}
+          start={androidAction === "chats" ? engine.startAndroidChats : engine.startAndroidScan}
+          onClose={() => setAndroidAction(null)}
+        />
       )}
 
       {suite && (
@@ -172,31 +194,50 @@ export default function App() {
 
         <div className="grid min-h-0 grid-rows-[1fr_220px] gap-5">
           <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="panel-title">
-                Dispositivos conectados <span className="text-slate-600">({engine.devices.length})</span>
+                Dispositivos conectados <span className="text-slate-600">({total})</span>
+                {device && <span className="ml-2 normal-case tracking-normal text-slate-400">· Apple</span>}
+                {androidDevice && <span className="ml-2 normal-case tracking-normal text-slate-400">· Android</span>}
               </h2>
-              <div className="flex gap-2">
-                <button
-                  className="btn-ghost"
-                  disabled={!canScan}
-                  onClick={() => device && engine.startQuickScan(device.udid)}
-                >
-                  {scanning ? `Escaneando… ${scanning.percent}%` : "Escaneo rápido"}
-                </button>
-                <button
-                  className="btn-ghost"
-                  disabled={!canScan}
-                  onClick={() => device && engine.startSimScan(device.udid)}
-                >
-                  Análisis SIM / eSIM
-                </button>
-                <button className="btn-ghost" disabled={!canScan} onClick={() => setTrafficDialog(true)}>
-                  Captura de IP
-                </button>
-                <button className="btn-ghost" disabled={!ready || !!androidRun} onClick={() => setAndroidDialog(true)}>
-                  Android
-                </button>
+              <div className="flex flex-wrap gap-2">
+                {device && (
+                  <>
+                    <button className="btn-ghost" disabled={!canScan} onClick={() => engine.startQuickScan(device.udid)}>
+                      {scanning ? `Trabajando… ${scanning.percent}%` : "Escaneo rápido"}
+                    </button>
+                    <button className="btn-ghost" disabled={!canScan} onClick={() => engine.startSimScan(device.udid)}>
+                      Análisis SIM / eSIM
+                    </button>
+                    <button className="btn-ghost" disabled={!canScan} onClick={() => setTrafficDialog(true)}>
+                      Captura de IP
+                    </button>
+                    <button className="btn-ghost" disabled={!canScan} onClick={() => setSuite({ mode: "custom", withDevice: true })}>
+                      Módulos…
+                    </button>
+                    <button
+                      className="btn-primary"
+                      disabled={!canScan}
+                      title="Ejecuta todos los módulos en conjunto"
+                      onClick={() => setSuite({ mode: "deep", withDevice: true })}
+                    >
+                      Extracción profunda
+                    </button>
+                  </>
+                )}
+                {androidDevice && (
+                  <>
+                    <button className="btn-ghost" disabled={!androidReady} onClick={() => setAndroidAction("scan")}>
+                      {scanning ? `Trabajando… ${scanning.percent}%` : "Análisis rápido"}
+                    </button>
+                    <button className="btn-ghost" disabled={!androidReady} title="Requiere root y autorización específica" onClick={() => setAndroidAction("chats")}>
+                      Chats (root)
+                    </button>
+                    <button className="btn-primary" disabled={!androidReady} onClick={() => setAndroidAction("deep")}>
+                      Extracción profunda
+                    </button>
+                  </>
+                )}
                 <button
                   className="btn-ghost"
                   disabled={!ready || !!caseRun}
@@ -205,27 +246,14 @@ export default function App() {
                 >
                   Abrir caso
                 </button>
-                <button className="btn-ghost" disabled={!canScan} onClick={() => setSuite({ mode: "custom", withDevice: true })}>
-                  Módulos…
-                </button>
-                <button
-                  className="btn-primary"
-                  disabled={!canScan}
-                  title="Ejecuta todos los módulos en conjunto"
-                  onClick={() => setSuite({ mode: "deep", withDevice: true })}
-                >
-                  Extracción profunda
-                </button>
               </div>
             </div>
 
-            {androidRun && <ScanProgressPanel progress={androidRun} />}
-            {!androidRun && androidReport && results(androidReport)}
             {caseRun && <ScanProgressPanel progress={caseRun} />}
             {!caseRun && caseReport && results(caseReport)}
 
-            {engine.devices.length === 0 ? (
-              <EmptyState ready={ready} />
+            {total === 0 ? (
+              <EmptyState ready={ready} adbError={engine.android?.error ?? null} />
             ) : (
               <>
                 {engine.devices.map((d) => (
@@ -238,10 +266,24 @@ export default function App() {
                     onSelect={() => setSelected(d.udid)}
                   />
                 ))}
+                {androidDevices.map((d) => {
+                  const id = `android:${d.serial}`;
+                  return (
+                    <AndroidDeviceCard
+                      key={id}
+                      device={d}
+                      selected={id === selected}
+                      busy={!!engine.scanProgress[id]}
+                      onSelect={() => setSelected(id)}
+                    />
+                  );
+                })}
                 {device && device.trust_state !== "trusted" && (
                   <TrustWizard device={device} onPair={() => engine.pair(device.udid)} />
                 )}
-                {scanning && <ScanProgressPanel progress={scanning} onSkipSysdiagnose={engine.skipSysdiagnose} />}
+                {scanning && (
+                  <ScanProgressPanel progress={scanning} onSkipSysdiagnose={device ? engine.skipSysdiagnose : undefined} />
+                )}
                 {!scanning && report && results(report)}
               </>
             )}

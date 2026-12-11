@@ -14,6 +14,8 @@ import type {
   LogLevel,
   ScanProgress,
   AndroidDevices,
+  AndroidDeepRequest,
+  AndroidStorage,
   ScanReport,
   SuiteCaseInfo,
   SuiteCatalog,
@@ -37,6 +39,7 @@ export function useEngine() {
   const [scanProgress, setScanProgress] = useState<Record<string, ScanProgress>>({});
   const [scanReports, setScanReports] = useState<Record<string, ScanReport>>({});
   const [cleanup, setCleanup] = useState<CleanupState>({ running: false, percent: 0, message: "" });
+  const [android, setAndroid] = useState<AndroidDevices | null>(null);
 
   const client = useRef<EngineClient | null>(null);
   const logId = useRef(0);
@@ -311,6 +314,65 @@ export function useEngine() {
     return client.current.get<AndroidDevices>("/api/android/devices");
   }, []);
 
+  // Detección de equipos Android: ADB no avisa de conexiones, así que se consulta cada pocos segundos.
+  useEffect(() => {
+    if (phase !== "online") return;
+    let stop = false;
+    let known = new Set<string>();
+    const tick = async () => {
+      try {
+        const data = await getAndroidDevices();
+        if (stop) return;
+        setAndroid(data);
+        const now = new Set(data.devices.map((d) => d.serial));
+        data.devices
+          .filter((d) => !known.has(d.serial))
+          .forEach((d) => log("success", `Conectado: ${[d.manufacturer, d.model].filter(Boolean).join(" ") || "equipo Android"} (${d.serial})`, "adb"));
+        [...known].filter((s) => !now.has(s)).forEach((s) => log("warning", `Desconectado: ${s}`, "adb"));
+        known = now;
+      } catch {
+        /* el motor puede estar reiniciándose */
+      }
+    };
+    tick();
+    const id = setInterval(tick, 4000);
+    return () => {
+      stop = true;
+      clearInterval(id);
+    };
+  }, [phase, getAndroidDevices, log]);
+
+  const getAndroidStorage = useCallback(async (serial: string, components: string[]): Promise<AndroidStorage> => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.get<AndroidStorage>(
+      `/api/android/${encodeURIComponent(serial)}/storage?components=${encodeURIComponent(components.join(","))}`,
+    );
+  }, []);
+
+  /** Extracción profunda de un Android. Devuelve null si arrancó, o el error. */
+  const startAndroidDeep = useCallback(
+    async (serial: string, body: AndroidDeepRequest): Promise<string | null> => {
+      if (!client.current) return "Motor no disponible";
+      try {
+        const r = await client.current.post<ScanReport>(`/api/android/${encodeURIComponent(serial)}/deep-extraction`, body);
+        setScanReports((prev) => {
+          const next = { ...prev };
+          delete next[r.udid];
+          return next;
+        });
+        setScanProgress((prev) => ({
+          ...prev,
+          [r.udid]: { scan_id: r.scan_id, udid: r.udid, kind: "android_deep", percent: 0, message: "Iniciando extracción profunda…", steps: r.steps },
+        }));
+        log("info", "Extracción profunda Android iniciada", "android");
+        return null;
+      } catch (e) {
+        return String(e).replace(/^Error:\s*/, "");
+      }
+    },
+    [log],
+  );
+
   /** Devuelve null si arrancó, o el mensaje de error. */
   const startAndroidScan = useCallback(
     async (serial: string): Promise<string | null> => {
@@ -570,6 +632,9 @@ export function useEngine() {
     startSimScan,
     startTrafficScan,
     getAndroidDevices,
+    android,
+    getAndroidStorage,
+    startAndroidDeep,
     startAndroidScan,
     startAndroidChats,
     getBackupEncryption,

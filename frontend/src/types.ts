@@ -238,7 +238,27 @@ export interface AndroidDevice {
   serial: string;
   state: string;
   model: string | null;
+  product?: string | null;
+  device?: string | null;
+  manufacturer?: string | null;
+  brand?: string | null;
+  android_version?: string | null;
   wireless: boolean;
+}
+
+export interface AndroidStorage {
+  used_bytes: number | null;
+  needed_bytes: number | null;
+  default_dir: string;
+  host_free: number | null;
+}
+
+export interface AndroidDeepRequest {
+  components: string[];
+  authorized: boolean;
+  chats_authorized: boolean;
+  destination?: string;
+  accept_default?: boolean;
 }
 
 export interface AndroidDevices {
@@ -250,7 +270,7 @@ export interface AndroidDevices {
 
 export interface ScanReport {
   scan_id: string;
-  kind: "quick" | "deep" | "sim" | "suite" | "android" | "traffic";
+  kind: "quick" | "deep" | "sim" | "suite" | "android" | "android_deep" | "traffic";
   udid: string;
   device: DeviceInfo | null;
   started_at: string;
@@ -279,7 +299,7 @@ export interface ScanReport {
 export interface ScanProgress {
   scan_id: string;
   udid: string;
-  kind?: "quick" | "deep" | "sim" | "suite" | "android" | "traffic";
+  kind?: "quick" | "deep" | "sim" | "suite" | "android" | "android_deep" | "traffic";
   percent: number;
   message: string;
   steps: StepStatus[];

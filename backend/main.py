@@ -64,6 +64,7 @@ from app.sim_scanner import SimScan
 from app.traffic_scanner import TrafficScan
 from app.adb_client import AdbClient, AdbError, validate_serial
 from app.android_scanner import AndroidChatsScan, AndroidScan
+from app.android_deep import AndroidDeepError, AndroidDeepExtraction, free_bytes, needed_bytes as android_needed_bytes, parse_df_used
 from app.suite import (SuiteError, SuitePipeline, SuiteRequest, case_info, default_cases_dir,
                        module_availability)
 from app.reporting import export_report
@@ -196,15 +197,115 @@ def create_app(settings: Settings) -> FastAPI:
         running[udid] = asyncio.create_task(runner(), name=f"quick-scan-{udid}")
         return scan.report
 
+    android_meta: dict[str, dict] = {}
+
+    async def _android_entry(client: AdbClient, serial: str) -> dict:
+        try:
+            validate_serial(serial)
+        except AdbError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if not client.available:
+            raise HTTPException(503, "No se encontró adb. El instalador de la suite lo incluye; reinstala la aplicación o define MMFS_ADB.")
+        try:
+            listed = {d["serial"]: d for d in await client.devices()}
+        except AdbError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        entry = listed.get(serial)
+        if not entry:
+            raise HTTPException(404, "El equipo Android no está conectado")
+        if entry["state"] != "device":
+            raise HTTPException(409, f"El equipo está en estado «{entry['state']}»: desbloquéalo y acepta la depuración USB")
+        return entry
+
     @app.get("/api/android/devices", dependencies=auth)
     async def android_devices() -> dict:
+        """Equipos Android conectados, con marca, fabricante, modelo y versión (en caché por número de serie)."""
         client = AdbClient()
         if not client.available:
             return {"adb": None, "devices": [], "error": "No se encontró adb. El instalador de la suite lo incluye; reinstala la aplicación o define MMFS_ADB."}
         try:
-            return {"adb": client.adb_path, "version": await client.version(), "devices": await client.devices(), "error": None}
+            devices = await client.devices()
+            for d in devices:
+                if d["state"] == "device" and d["serial"] not in android_meta:
+                    android_meta[d["serial"]] = await client.describe(d["serial"])
+                d.update({k: v for k, v in android_meta.get(d["serial"], {}).items() if v})
+            return {"adb": client.adb_path, "version": await client.version(), "devices": devices, "error": None}
         except AdbError as exc:
             return {"adb": client.adb_path, "devices": [], "error": str(exc)}
+
+    @app.get("/api/android/{serial}/storage", dependencies=auth)
+    async def android_storage(serial: str, components: str = "") -> dict:
+        """Espacio usado en el equipo y espacio necesario para la extracción profunda."""
+        client = AdbClient()
+        await _android_entry(client, serial)
+        try:
+            used = parse_df_used((await client.shell(serial, "df", "/sdcard", timeout=20)).stdout)
+        except AdbError:
+            used = None
+        comps = [c for c in components.split(",") if c] or ["analysis", "bugreport", "storage", "apks"]
+        default_dir = settings.work_dir
+        return {"used_bytes": used, "needed_bytes": android_needed_bytes(used, comps),
+                "default_dir": str(default_dir), "host_free": free_bytes(default_dir)}
+
+    @app.post("/api/android/{serial}/deep-extraction", response_model=ScanReport, dependencies=auth)
+    async def start_android_deep(serial: str, body: dict) -> ScanReport:
+        """Extracción profunda Android. Cuerpo: components, authorized, chats_authorized, destination, accept_default."""
+        if body.get("authorized") is not True:
+            raise HTTPException(400, "Falta la autorización expresa del propietario")
+        client = AdbClient()
+        entry = await _android_entry(client, serial)
+        components = [c for c in (body.get("components") or []) if isinstance(c, str)]
+        try:
+            used = parse_df_used((await client.shell(serial, "df", "/sdcard", timeout=20)).stdout)
+        except AdbError:
+            used = None
+        need = android_needed_bytes(used, components or ["analysis", "bugreport", "storage", "apks"]) or 0
+        storage_dir: Path | None = None
+        destination = body.get("destination")
+        if destination:
+            try:
+                storage_dir = validate_destination(str(destination))
+            except DeepExtractionError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            free = free_bytes(storage_dir)
+        else:
+            free = free_bytes(settings.work_dir)
+            if free is not None and need > free * 0.5 and body.get("accept_default") is not True:
+                raise HTTPException(409, (
+                    f"La extracción ocuparía unos {need / 1e9:.0f} GB, más de la mitad del espacio libre "
+                    f"({free / 1e9:.0f} GB). Elige una carpeta de destino con más espacio "
+                    "(por ejemplo un disco externo) o confirma usar la carpeta predeterminada."))
+        if free is not None and need > free:
+            raise HTTPException(507, f"No hay espacio suficiente: se necesitan unos {need / 1e9:.1f} GB y hay {free / 1e9:.1f} GB libres.")
+        if not android_meta.get(serial):
+            android_meta[serial] = await client.describe(serial)
+        try:
+            job = AndroidDeepExtraction(
+                serial, settings.work_dir, client, components=components or None, storage_dir=storage_dir,
+                authorized=True, chats_authorized=body.get("chats_authorized") is True,
+                wireless=entry["wireless"], device_meta=android_meta.get(serial),
+            )
+        except AndroidDeepError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if storage_dir:
+            register_storage_base(settings.work_dir, storage_dir)
+        scans[job.report.scan_id] = job.report
+
+        async def progress(report: ScanReport, percent: int, message: str) -> None:
+            await manager.broadcast("scan_progress", {
+                "scan_id": report.scan_id, "udid": report.udid, "kind": report.kind,
+                "percent": percent, "message": message,
+                "steps": [st.model_dump() for st in report.steps],
+            })
+
+        async def runner() -> None:
+            log.info("Extracción profunda Android iniciada (%s)", job.report.scan_id)
+            report = await job.run(progress)
+            log.info("Extracción profunda Android terminada: %s", report.status)
+            await manager.broadcast("scan_finished", report.model_dump(mode="json"))
+
+        running[job.report.udid] = asyncio.create_task(runner(), name=f"android-deep-{serial}")
+        return job.report
 
     @app.post("/api/android/{serial}/scan", response_model=ScanReport, dependencies=auth)
     async def start_android_scan(serial: str) -> ScanReport:
@@ -822,7 +923,7 @@ def selfcheck() -> int:
         "app.sim_scanner",
         "app.traffic_scanner",
         "app.adb_client",
-        "app.android_scanner",
+        "app.android_scanner", "app.android_deep",
         "app.messaging",
         "app.suite",
         "forense.adquisicion_ios",

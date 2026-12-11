@@ -92,11 +92,12 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
   const deep = report.kind === "deep" || report.kind === "suite";
   const suite = report.kind === "suite";
   const isSim = report.kind === "sim";
-  const isAndroid = report.kind === "android";
+  const isAndroid = report.kind === "android" || report.kind === "android_deep";
   const tabs: { id: Tab; label: string; count?: number }[] = isAndroid
     ? [
         { id: "findings", label: "Hallazgos", count: report.findings.length },
         { id: "android", label: "Equipo" },
+        ...(report.kind === "android_deep" ? [{ id: "steps" as Tab, label: "Componentes", count: report.steps.length }] : []),
         { id: "apps", label: "Aplicaciones", count: report.apps.filter((a) => a.origin !== "system").length },
         ...(report.messaging?.length ? [{ id: "chats" as Tab, label: "Mensajería", count: report.messaging.length }] : []),
       ]
@@ -125,7 +126,7 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
     <section className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-ink-700/70 px-5 py-3">
         <h2 className="panel-title">
-          {report.kind === "traffic" ? "Resultados de la captura de IP" : isAndroid ? "Resultados del análisis Android" : isSim ? "Resultados del análisis SIM / eSIM" : suite ? "Resultados de MM Forensic Suite" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}
+          {report.kind === "traffic" ? "Resultados de la captura de IP" : report.kind === "android_deep" ? "Resultados de la extracción profunda Android" : isAndroid ? "Resultados del análisis Android" : isSim ? "Resultados del análisis SIM / eSIM" : suite ? "Resultados de MM Forensic Suite" : deep ? "Resultados de la extracción profunda" : "Resultados del escaneo rápido"}
         </h2>
         <div className="flex items-center gap-3">
           <span className="font-mono text-[11px] text-slate-500">
@@ -139,7 +140,7 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
               Abrir visor
             </button>
           )}
-          {suite && onOpenCase && (
+          {(suite || report.kind === "android_deep") && onOpenCase && (
             <button className="btn-ghost !py-1 !text-xs" onClick={onOpenCase}>
               Carpeta del caso
             </button>
