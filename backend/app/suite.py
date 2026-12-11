@@ -57,6 +57,9 @@ MODULES: list[dict] = [
     {"id": "mvt", "label": "Spyware y stalkerware (MVT)", "provider": "Amnistía Internacional · MVT",
      "description": "Compara la copia con los indicadores públicos de Pegasus, Predator, stalkerware y otros; revisión de jailbreak y permisos de riesgo.",
      "weight": 12},
+    {"id": "decodificacion", "label": "Decodificación ampliada (iLEAPP)", "provider": "Alexis Brignoni y colaboradores · iLEAPP",
+     "description": "Decodifica cientos de artefactos de la copia y del sysdiagnose: mensajería y redes sociales, ubicaciones, uso de apps, Biome/KnowledgeC, fotos, salud, redes y más. Informe HTML, TSV y base LAVA.",
+     "weight": 12},
     {"id": "cert_ue", "label": "Validación cruzada CERT-UE", "provider": "CERT-UE · sysdiagnose (EC-DIGIT-CSIRC)",
      "description": "Segundo análisis independiente del sysdiagnose: procesos ocultos, procesos en rutas inusuales, instalaciones y reinicios.",
      "weight": 6},
@@ -118,13 +121,18 @@ def module_availability() -> list[dict]:
     """Catálogo con la disponibilidad real de cada herramienta en esta instalación."""
     import importlib.util
 
+    from . import leapp
+
+    ileapp = leapp.availability()["ileapp"]
     avail = {
+        "decodificacion": ileapp["available"],
         "mvt": importlib.util.find_spec("mvt") is not None,
         "cert_ue": importlib.util.find_spec("sysdiagnose") is not None,
         "registro_unificado": unifiedlog_reader() is not None or sys.platform == "darwin",
     }
     notes = {
         "registro_unificado": "" if unifiedlog_reader() else "Sin lector de Mandiant: se intentará con «log» de macOS.",
+        "decodificacion": ileapp.get("note", ""),
         "mvt": "" if avail["mvt"] else "MVT no está instalado en este motor.",
         "cert_ue": "" if avail["cert_ue"] else "El kit del CERT-UE no está instalado en este motor.",
     }
@@ -266,7 +274,8 @@ class SuitePipeline:
             handlers = {
                 "auditoria": self._auditoria, "adquisicion": self._adquisicion, "sysdiagnose": self._sysdiagnose,
                 "procesamiento": self._procesamiento, "registro_unificado": self._registro_unificado,
-                "mvt": self._mvt, "cert_ue": self._cert_ue, "red_vivo": self._red_vivo,
+                "mvt": self._mvt, "decodificacion": self._decodificacion, "cert_ue": self._cert_ue,
+                "red_vivo": self._red_vivo,
                 "verificacion": self._verificacion, "informe": self._informe,
             }
             for mid in self.modules:
@@ -500,6 +509,14 @@ class SuitePipeline:
         (solo lectura); si lo está, se arma con enlaces duros desde la copia descifrada."""
         from forense import backup
 
+        cached = getattr(self, "_plain_copy", None)
+        if cached is not None and cached.is_dir():
+            return cached  # ya armada en esta ejecución (la usan MVT e iLEAPP)
+        self._plain_copy = self._build_plain_copy(backup)
+        return self._plain_copy
+
+    def _build_plain_copy(self, backup) -> Path:
+
         orig = backup.localizar(self.caso.indicios(self.equipo))
         if not backup.leer_info(orig)["cifrada"]:
             return orig
@@ -550,6 +567,54 @@ class SuitePipeline:
             if on_line:
                 on_line(line)
         return await proc.wait(), "\n".join(tail)
+
+    async def _decodificacion(self, st: StepStatus) -> None:
+        """iLEAPP sobre la copia sin cifrar y sobre el sysdiagnose del caso."""
+        if not self._have_backup() and not self._sysdiag_archives():
+            raise SuiteError("No hay copia ni sysdiagnose de este equipo en el caso (ejecute la adquisición)")
+        from . import leapp
+
+        passes: list[tuple[str, Path, str, str]] = []
+        if self._have_backup():
+            await self._emit("decodificacion", 0.02, "Preparando la copia para iLEAPP…")
+            passes.append(("itunes", await asyncio.to_thread(self._build_mvt_copy), "iLEAPP_copia", "copia de seguridad"))
+        archives = self._sysdiag_archives()
+        if archives:
+            passes.append(("gz", archives[-1], "iLEAPP_sysdiagnose", "sysdiagnose"))
+        out_base = self.caso.trabajo(self.equipo) / "decodificacion"
+        done: list[str] = []
+        errors: list[str] = []
+        for i, (input_type, source, folder, label) in enumerate(passes):
+            lo, hi = 0.05 + 0.9 * i / len(passes), 0.05 + 0.9 * (i + 1) / len(passes)
+
+            def on_progress(f: float, m: str, lo: float = lo, hi: float = hi, label: str = label) -> None:
+                self._emit_threadsafe("decodificacion", lo + f * (hi - lo), f"{m} · {label}")
+
+            try:
+                outcome = await leapp.run("ileapp", input_type, [source], out_base, on_progress,
+                                          folder=folder, source=label)
+            except leapp.LeappUnavailable as exc:
+                st.status, st.detail = "skipped", str(exc)
+                return
+            except leapp.LeappError as exc:
+                errors.append(f"{label}: {exc}")
+                continue
+            run = outcome.run
+            self.report.findings.append(leapp.finding(outcome))
+            self.report.decoded += outcome.decoded
+            self.report.leapp.append(run)
+            self.report.artifacts.update(outcome.artifacts)
+            self.caso.log("Decodificación ampliada con iLEAPP", equipo=self.equipo, entrada=label,
+                          version=run.version, artefactos=run.artifacts, registros=run.records,
+                          carpeta=run.report_dir, sha256_de_sha256sums=run.sums_sha256)
+            self.report.notes.append(f"Informe de iLEAPP ({label}): {run.index_html or run.report_dir}")
+            done.append(f"{label}: {run.artifacts:,} artefactos, {run.records:,} registros")
+        if errors and not done:
+            raise SuiteError("; ".join(errors)[:600])
+        for e in errors:
+            self.report.findings.append(Finding(severity="warning", category="decodificacion",
+                                                title="La decodificación ampliada no se completó", detail=e[:1500]))
+        st.detail = " · ".join(done)
 
     async def _mvt(self, st: StepStatus) -> None:
         if not self._have_backup():

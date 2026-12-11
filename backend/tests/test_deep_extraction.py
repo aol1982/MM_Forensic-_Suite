@@ -279,3 +279,44 @@ def test_storage_dir_is_used_and_cleanup_sees_it(tmp_path):
     (job.root / "f").write_text("x")
     register_storage_base(work, ext)
     assert any(t.path == job.root for t in list_targets(work))
+
+
+def test_decode_step_runs_ileapp_on_decrypted_copy(tmp_path):
+    from tests.test_android_deep import fake_leapp
+
+    FakeBackupServices.instances.clear()
+    mvt = fake_mvt(False)
+
+    async def runner(cmd, env, on_line):
+        code = await mvt(cmd, env, on_line)
+        if "decrypt-backup" in cmd:
+            from pathlib import Path
+            (Path(cmd[cmd.index("-d") + 1]) / "Manifest.db").write_bytes(b"SQLite format 3\x00")
+        return code
+
+    calls = []
+    job = DeepExtraction("UDID", tmp_path, lambda u: FakeBackupServices(u), password="clave", iocs=FakeIocs(),
+                         command_runner=runner, components=["decode", "sysdiagnose"], leapp_runner=fake_leapp(calls))
+    job.size_settle_seconds = 0
+    assert "backup" in job.components  # la decodificación trabaja sobre la copia descifrada
+
+    async def progress(report, pct, msg):
+        pass
+
+    report = asyncio.run(job.run(progress))
+    assert report.status == "finished", report.error
+    assert {s.id: s.status for s in report.steps}["decode"] == "done"
+    tool, input_type, inputs = calls[0]
+    assert (tool, input_type) == ("ileapp", "itunes") and inputs == [job.root / "decrypted"]
+    assert report.leapp[0].tool == "iLEAPP" and report.decoded[0].records == 7
+    assert report.leapp[0].source == "copia de seguridad" and report.leapp[0].report_dir.endswith("iLEAPP_copia")
+    # segunda pasada sobre el sysdiagnose obtenido
+    assert [(c[0], c[1]) for c in calls] == [("ileapp", "itunes"), ("ileapp", "gz")]
+    assert calls[1][2][0].name.endswith(".tar.gz") and report.leapp[1].source == "sysdiagnose"
+    assert any(f.category == "decodificacion" for f in report.findings)
+    assert "clave" not in report.model_dump_json()
+
+
+def test_weights_sum_100():
+    from app.deep_extraction import STEPS, WEIGHTS
+    assert sum(WEIGHTS.values()) == 100 and set(WEIGHTS) == {s for s, _ in STEPS}

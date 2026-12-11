@@ -62,7 +62,7 @@ function FindingCard({ f }: { f: Finding }) {
   );
 }
 
-type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "steps" | "sim" | "android" | "chats";
+type Tab = "findings" | "apps" | "profiles" | "crashes" | "modules" | "iocs" | "steps" | "sim" | "android" | "chats" | "decoded";
 
 interface Props {
   report: ScanReport;
@@ -72,9 +72,10 @@ interface Props {
   onExplore?: () => void;
   onOpenViewer?: () => void;
   onOpenCase?: () => void;
+  onOpenDecoded?: (index: number, folder: boolean) => void;
 }
 
-export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, onOpenViewer, onOpenCase }: Props) {
+export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, onOpenViewer, onOpenCase, onOpenDecoded }: Props) {
   const [tab, setTab] = useState<Tab>("findings");
   const [appFilter, setAppFilter] = useState<"user" | "all">("user");
   const v = report.status === "failed" ? null : VERDICT[report.verdict];
@@ -122,6 +123,23 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
         { id: "crashes", label: "Registros de fallos", count: report.crashes.length },
       ];
 
+  const decoded = report.decoded ?? [];
+  const leappRuns = report.leapp ?? [];
+  if (decoded.length || leappRuns.length) {
+    tabs.push({ id: "decoded", label: "Artefactos decodificados", count: decoded.length });
+  }
+  const decodedGroups = useMemo(() => {
+    const groups = new Map<string, { tool: string; category: string; records: number; items: typeof decoded }>();
+    for (const d of decoded) {
+      const key = `${d.tool}|${d.category}`;
+      const g = groups.get(key) ?? { tool: d.tool, category: d.category, records: 0, items: [] };
+      g.records += d.records;
+      g.items.push(d);
+      groups.set(key, g);
+    }
+    return [...groups.values()].sort((a, b) => b.records - a.records);
+  }, [decoded]);
+
   return (
     <section className="panel overflow-hidden">
       <div className="flex items-center justify-between border-b border-ink-700/70 px-5 py-3">
@@ -150,7 +168,7 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
               Explorar copia
             </button>
           )}
-          {report.kind === "deep" && onCleanup && (
+          {(report.kind === "deep" || report.kind === "android_deep") && onCleanup && (
             <button className="btn-ghost !py-1 !text-xs" onClick={onCleanup}>
               Limpieza segura
             </button>
@@ -379,6 +397,60 @@ export function ScanResults({ report, onRescan, onExport, onCleanup, onExplore, 
                 </ul>
               </div>
             ))}
+          </div>
+        )}
+
+        {tab === "decoded" && (
+          <div className="selectable space-y-4">
+            {leappRuns.map((lr, i) => (
+              <div key={lr.report_dir} className="rounded-lg border border-ink-700/60 bg-ink-850/60 px-4 py-3 text-sm text-slate-300">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-white">
+                    {lr.tool} {lr.version ?? ""}
+                    {lr.source ? ` · ${lr.source}` : ""}: {lr.artifacts.toLocaleString("es")} artefactos ·{" "}
+                    {lr.records.toLocaleString("es")} registros
+                  </p>
+                  {onOpenDecoded && (
+                    <span className="flex gap-2">
+                      <button className="btn-primary !py-1 !text-xs" onClick={() => onOpenDecoded(i, false)}>
+                        Abrir informe
+                      </button>
+                      <button className="btn-ghost !py-1 !text-xs" onClick={() => onOpenDecoded(i, true)}>
+                        Carpeta
+                      </button>
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 font-mono text-[11px] text-slate-500">
+                  {lr.modules_with_data.toLocaleString("es")} de {lr.modules_total.toLocaleString("es")} módulos con datos · horas del
+                  informe en {lr.tool === "iLEAPP" ? "hora de Honduras" : "UTC"} · SHA256SUMS {lr.sums_sha256?.slice(0, 16) ?? "—"}…
+                </p>
+                <p className="font-mono text-[11px] text-slate-500">{lr.report_dir}</p>
+              </div>
+            ))}
+            {decodedGroups.map((g) => (
+              <details key={`${g.tool}|${g.category}`} className="rounded-lg border border-ink-700/60 bg-ink-850/50 px-4 py-2 text-sm">
+                <summary className="cursor-pointer text-slate-200">
+                  {g.category}
+                  <span className="ml-2 font-mono text-[11px] text-slate-500">
+                    {g.tool} · {g.items.length} artefacto(s) · {g.records.toLocaleString("es")} registros
+                  </span>
+                </summary>
+                <ul className="mt-2 space-y-1 font-mono text-[12px] text-slate-300">
+                  {g.items.map((d) => (
+                    <li key={`${d.name}|${d.source ?? ""}`}>
+                      {d.name} — {d.records.toLocaleString("es")}
+                      {d.source && <span className="block truncate text-[11px] text-slate-500">{d.source}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+            {decoded.length === 0 && <p className="text-sm text-slate-400">La herramienta no encontró artefactos con datos.</p>}
+            <p className="text-xs text-slate-500">
+              Resumen de lo decodificado por iLEAPP/ALEAPP. El detalle está en el informe de la herramienta; cada dato que se
+              use como conclusión debe verificarse en la fuente.
+            </p>
           </div>
         )}
 

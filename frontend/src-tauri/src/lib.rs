@@ -101,6 +101,14 @@ fn spawn_engine(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // iLEAPP y ALEAPP incluidos en el instalador (decodificación ampliada).
+    if let Ok(dir) = app.path().resource_dir() {
+        let leapp = dir.join("leapp");
+        if leapp.is_dir() {
+            command = command.env("MMFS_LEAPP_DIR", &leapp);
+        }
+    }
+
     let (mut rx, child) = command.spawn()?;
 
     let state = app.state::<EngineState>();

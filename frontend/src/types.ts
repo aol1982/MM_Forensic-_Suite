@@ -246,6 +246,39 @@ export interface AndroidDevice {
   wireless: boolean;
 }
 
+export interface DecodedArtifact {
+  tool: string;
+  category: string;
+  name: string;
+  records: number;
+  source: string | null;
+}
+
+export interface LeappRun {
+  tool: string;
+  version: string | null;
+  input_type: string;
+  source: string | null;
+  report_dir: string;
+  index_html: string | null;
+  lava_db: string | null;
+  artifacts: number;
+  records: number;
+  modules_total: number;
+  modules_with_data: number;
+  sums_file: string | null;
+  sums_sha256: string | null;
+}
+
+export interface LeappTool {
+  name: string;
+  available: boolean;
+  version?: string | null;
+  note: string;
+}
+
+export type LeappStatus = Record<"ileapp" | "aleapp", LeappTool>;
+
 export interface AndroidStorage {
   used_bytes: number | null;
   needed_bytes: number | null;
@@ -283,6 +316,8 @@ export interface ScanReport {
   sim: SimInfo | null;
   android: AndroidInfo | null;
   messaging: MessagingSummary[];
+  decoded?: DecodedArtifact[];
+  leapp?: LeappRun[];
   steps: StepStatus[];
   findings: Finding[];
   apps: AppRecord[];

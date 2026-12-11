@@ -85,7 +85,7 @@ class Finding(BaseModel):
     category: Literal[
         "apps", "profiles", "mdm", "certificates", "crashes", "shutdown", "iocs",
         "backup", "mvt", "sysdiagnose", "integrity", "permissions", "sim",
-        "forense", "red", "certue", "sistema", "android",
+        "forense", "red", "certue", "sistema", "android", "decodificacion",
     ]
     title: str
     detail: str
@@ -202,6 +202,32 @@ class IocSource(BaseModel):
     campaigns: list[str] = Field(default_factory=list)
 
 
+class DecodedArtifact(BaseModel):
+    """Artefacto decodificado por iLEAPP o ALEAPP (resumen; el detalle queda en su informe)."""
+    tool: str
+    category: str
+    name: str
+    records: int = 0
+    source: str | None = None
+
+
+class LeappRun(BaseModel):
+    """Ejecución de iLEAPP o ALEAPP sobre la evidencia."""
+    tool: str
+    version: str | None = None
+    input_type: str
+    source: str | None = None
+    report_dir: str
+    index_html: str | None = None
+    lava_db: str | None = None
+    artifacts: int = 0
+    records: int = 0
+    modules_total: int = 0
+    modules_with_data: int = 0
+    sums_file: str | None = None
+    sums_sha256: str | None = None
+
+
 class ScanReport(BaseModel):
     scan_id: str
     kind: Literal["quick", "deep", "sim", "suite", "android", "android_deep", "traffic"] = "quick"
@@ -217,6 +243,8 @@ class ScanReport(BaseModel):
     sim: SimInfo | None = None
     android: AndroidInfo | None = None
     messaging: list[MessagingSummary] = Field(default_factory=list)
+    decoded: list[DecodedArtifact] = Field(default_factory=list)
+    leapp: list[LeappRun] = Field(default_factory=list)
     steps: list[StepStatus] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     apps: list[AppRecord] = Field(default_factory=list)

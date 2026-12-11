@@ -9,6 +9,7 @@ const OPTIONS: { id: string; label: string; hint: string }[] = [
   { id: "device", label: "Apps, perfiles y registros de fallos", hint: "Lectura directa del equipo" },
   { id: "sim", label: "SIM física y eSIM", hint: "IMEI, EID, líneas y cambios entre auditorías" },
   { id: "sysdiagnose", label: "Sysdiagnose y shutdown.log", hint: "Pide pulsar los botones del equipo; tarda hasta 10 minutos" },
+  { id: "decode", label: "Decodificación ampliada (iLEAPP)", hint: "Cientos de artefactos de la copia y del sysdiagnose: mensajería, redes sociales, ubicaciones, uso de apps. Requiere la copia; puede tardar" },
 ];
 
 interface Props {
@@ -16,10 +17,12 @@ interface Props {
   load: (udid: string) => Promise<BackupEncryptionStatus>;
   start: (udid: string, password?: string, components?: string[], destination?: string, acceptDefault?: boolean) => Promise<string | null>;
   getFree: (path: string) => Promise<{ path: string; free: number }>;
+  /** Si la herramienta de decodificación no viene en esta instalación, el motivo. */
+  decodeNote?: string;
   onClose: () => void;
 }
 
-export function DeepExtractionDialog({ device, load, start, getFree, onClose }: Props) {
+export function DeepExtractionDialog({ device, load, start, getFree, decodeNote, onClose }: Props) {
   const [status, setStatus] = useState<BackupEncryptionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
@@ -36,7 +39,7 @@ export function DeepExtractionDialog({ device, load, start, getFree, onClose }: 
       .catch((e) => setError(String(e).replace(/^Error:\s*/, "")));
   }, [device.udid, load]);
 
-  const withBackup = chosen.has("backup") || chosen.has("mvt") || chosen.has("analysis");
+  const withBackup = chosen.has("backup") || chosen.has("mvt") || chosen.has("analysis") || chosen.has("decode");
   const needsPassword = status?.will_encrypt === true && withBackup;
   const need = status?.needed_bytes ?? null;
   const defFree = status?.host_disk_free ?? null;
@@ -58,7 +61,11 @@ export function DeepExtractionDialog({ device, load, start, getFree, onClose }: 
       setError(String(e).replace(/^Error:\s*/, ""));
     }
   };
-  const allChosen = chosen.size === OPTIONS.length;
+  useEffect(() => {
+    if (decodeNote) setChosen((prev) => (prev.has("decode") ? new Set([...prev].filter((c) => c !== "decode")) : prev));
+  }, [decodeNote]);
+  const selectable = OPTIONS.filter((o) => !(o.id === "decode" && decodeNote)).map((o) => o.id);
+  const allChosen = selectable.every((id) => chosen.has(id));
 
   const toggle = (id: string) =>
     setChosen((prev) => {
@@ -68,10 +75,11 @@ export function DeepExtractionDialog({ device, load, start, getFree, onClose }: 
         if (id === "backup") {
           next.delete("mvt");
           next.delete("analysis");
+          next.delete("decode");
         }
       } else {
         next.add(id);
-        if (id === "mvt" || id === "analysis") next.add("backup");
+        if (id === "mvt" || id === "analysis" || id === "decode") next.add("backup");
       }
       return next;
     });
@@ -79,7 +87,7 @@ export function DeepExtractionDialog({ device, load, start, getFree, onClose }: 
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const err = await start(device.udid, needsPassword ? password : undefined, allChosen ? undefined : [...chosen], destination || undefined, acceptDefault);
+    const err = await start(device.udid, needsPassword ? password : undefined, allChosen && !decodeNote ? undefined : [...chosen], destination || undefined, acceptDefault);
     setBusy(false);
     if (err) setError(err);
     else onClose();
@@ -106,7 +114,7 @@ export function DeepExtractionDialog({ device, load, start, getFree, onClose }: 
                   <button
                     type="button"
                     className="text-xs text-probe hover:underline"
-                    onClick={() => setChosen(allChosen ? new Set() : new Set(OPTIONS.map((o) => o.id)))}
+                    onClick={() => setChosen(allChosen ? new Set() : new Set(selectable))}
                   >
                     {allChosen ? "Quitar todo" : "Seleccionar todo"}
                   </button>
@@ -116,12 +124,13 @@ export function DeepExtractionDialog({ device, load, start, getFree, onClose }: 
                     <input
                       type="checkbox"
                       checked={chosen.has(o.id)}
+                      disabled={o.id === "decode" && !!decodeNote}
                       onChange={() => toggle(o.id)}
                       className="mt-0.5 h-4 w-4 accent-[var(--color-probe)]"
                     />
                     <span>
                       {o.label}
-                      <span className="block text-xs text-slate-500">{o.hint}</span>
+                      <span className="block text-xs text-slate-500">{o.id === "decode" && decodeNote ? decodeNote : o.hint}</span>
                     </span>
                   </label>
                 ))}

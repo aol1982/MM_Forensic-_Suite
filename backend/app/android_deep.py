@@ -7,7 +7,9 @@ Componentes seleccionables:
                multimedia de las apps (Android/media), con fechas conservadas.
   - apks:      paquetes APK de las apps instaladas por el usuario.
   - chats:     bases de WhatsApp (solo con root y autorización expresa del propietario).
-Al final se calcula SHA-256 y MD5 de cada fichero copiado (hashes.csv).
+  - decode:    decodificación ampliada de todo lo anterior con ALEAPP (cientos de artefactos).
+La evidencia queda en <carpeta>/evidencia; se calcula SHA-256 y MD5 de cada fichero (hashes.csv)
+antes de que ninguna herramienta de decodificación la lea, y el informe de ALEAPP va aparte.
 
 Nada se escribe ni se instala en el equipo: solo `getprop`, `pm`, `dumpsys`, `ls`, `df`,
 `adb pull` sobre rutas de una lista cerrada y `adb bugreport`.
@@ -31,7 +33,7 @@ from .models import AndroidInfo, DeviceInfo, Finding, ScanReport, StepStatus
 
 log = logging.getLogger("engine.android")
 
-COMPONENTS = ["analysis", "bugreport", "storage", "apks", "chats"]
+COMPONENTS = ["analysis", "bugreport", "storage", "apks", "chats", "decode"]
 STEPS = [
     ("analysis", "Análisis forense del equipo"),
     ("bugreport", "Informe de errores del sistema (bugreport)"),
@@ -39,9 +41,10 @@ STEPS = [
     ("apks", "Paquetes APK de las apps del usuario"),
     ("chats", "Chats de WhatsApp (root)"),
     ("hashes", "Huellas SHA-256 y MD5 de la evidencia"),
+    ("decode", "Decodificación ampliada (ALEAPP)"),
 ]
 # Peso de cada paso en la barra de progreso
-WEIGHTS = {"analysis": 15, "bugreport": 20, "storage": 45, "apks": 10, "chats": 5, "hashes": 5}
+WEIGHTS = {"analysis": 15, "bugreport": 20, "storage": 45, "apks": 10, "chats": 5, "hashes": 5, "decode": 15}
 # Carpetas de /sdcard/Android que se pueden leer sin root (data y obb están protegidas desde Android 11).
 ANDROID_READABLE = ["media"]
 NEED_FACTOR = 1.1
@@ -72,7 +75,8 @@ class AndroidDeepExtraction:
     def __init__(self, serial: str, work_dir: Path, client: AdbClient | None = None,
                  components: list[str] | None = None, storage_dir: Path | None = None,
                  authorized: bool = False, chats_authorized: bool = False, wireless: bool = False,
-                 device_meta: dict | None = None, update_iocs: bool = True) -> None:
+                 device_meta: dict | None = None, update_iocs: bool = True, leapp_runner=None) -> None:
+        self.leapp_run = leapp_runner
         self.client = client or AdbClient()
         self.work_dir = work_dir
         self.serial = serial
@@ -87,6 +91,7 @@ class AndroidDeepExtraction:
         meta = device_meta or {}
         scan_id = uuid.uuid4().hex[:12]
         self.root = (storage_dir or work_dir) / "android_deep" / scan_id
+        self.evidence = self.root / "evidencia"
         self.report = ScanReport(
             scan_id=scan_id, kind="android_deep", udid=f"android:{serial}",
             device=DeviceInfo(udid=serial, connection="Wi-Fi" if wireless else "USB", os_name="Android",
@@ -123,7 +128,7 @@ class AndroidDeepExtraction:
         try:
             if not self.client.available:
                 raise AdbError(NOT_FOUND)
-            self.root.mkdir(parents=True, exist_ok=True)
+            self.evidence.mkdir(parents=True, exist_ok=True)
             steps = [("analysis", self._analysis), ("bugreport", self._bugreport), ("storage", self._storage),
                      ("apks", self._apks), ("chats", self._chats)]
             for sid, fn in steps:
@@ -145,6 +150,8 @@ class AndroidDeepExtraction:
             await progress(r, self._base("hashes"), "Calculando huellas de la evidencia…")
             st.detail = await asyncio.to_thread(self._hashes)
             st.status = "done"
+            if "decode" in self.components:
+                await self._decode(progress)
             r.findings.append(Finding(
                 severity="info", category="android", title="Alcance de la extracción profunda por ADB",
                 detail="Se copió lo que Android permite leer por ADB al usuario de shell: almacenamiento compartido, "
@@ -175,7 +182,7 @@ class AndroidDeepExtraction:
         return await scan.run(sub_progress)
 
     async def _analysis(self, progress: ProgressCallback) -> str:
-        scan = AndroidScan(self.serial, self.root, self.client, update_iocs=self.update_iocs,
+        scan = AndroidScan(self.serial, self.evidence, self.client, update_iocs=self.update_iocs,
                            wireless=self.report.android.wireless if self.report.android else False)
         sub = await self._sub("analysis", scan, progress)
         r = self.report
@@ -191,7 +198,7 @@ class AndroidDeepExtraction:
         return f"{len(sub.findings)} hallazgo(s), {len(sub.apps)} app(s)"
 
     async def _bugreport(self, _progress: ProgressCallback) -> str:
-        dest = self.root / "bugreport" / f"bugreport_{self.serial.replace(':', '_')}.zip"
+        dest = self.evidence / "bugreport" / f"bugreport-{self.serial.replace(':', '_')}.zip"
         res = await self.client.bugreport(self.serial, dest)
         if not dest.exists():
             # Algunos equipos guardan el .zip con otro nombre dentro de la carpeta indicada.
@@ -212,7 +219,7 @@ class AndroidDeepExtraction:
                 targets += [f"Android/{x}" for x in ANDROID_READABLE]
             else:
                 targets.append(e)
-        dest_root = self.root / "almacenamiento"
+        dest_root = self.evidence / "almacenamiento"
         base, span = self._base("storage"), self._span("storage")
         ok, failed = 0, []
         for i, rel in enumerate(targets):
@@ -234,7 +241,7 @@ class AndroidDeepExtraction:
     async def _apks(self, _progress: ProgressCallback) -> str:
         res = await self.client.shell(self.serial, "pm", "list", "packages", "-3", "-f", "-i", timeout=60)
         packages = parse_packages(res.stdout)
-        dest = self.root / "apks"
+        dest = self.evidence / "apks"
         ok = 0
         for pkg, info in sorted(packages.items()):
             path = info.get("path") or ""
@@ -248,7 +255,7 @@ class AndroidDeepExtraction:
         return f"{ok} de {len(packages)} APK copiados"
 
     async def _chats(self, progress: ProgressCallback) -> str:
-        scan = AndroidChatsScan(self.serial, self.root, self.client, authorized=True)
+        scan = AndroidChatsScan(self.serial, self.evidence, self.client, authorized=True)
         sub = await self._sub("chats", scan, progress)
         r = self.report
         r.messaging.extend(sub.messaging)
@@ -268,8 +275,8 @@ class AndroidDeepExtraction:
         with open(out, "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["ruta", "bytes", "sha256", "md5"])
-            for path in sorted(self.root.rglob("*")):
-                if not path.is_file() or path == out:
+            for path in sorted(self.evidence.rglob("*")):
+                if not path.is_file():
                     continue
                 sha, md5 = hashlib.sha256(), hashlib.md5()
                 with open(path, "rb") as f:
@@ -282,6 +289,44 @@ class AndroidDeepExtraction:
                 total += size
         self.report.artifacts[str(out)] = hashlib.sha256(out.read_bytes()).hexdigest()
         return f"{count} fichero(s), {total / (1024 ** 3):.2f} GB"
+
+    async def _decode(self, progress: ProgressCallback) -> None:
+        """ALEAPP sobre la carpeta de evidencia (después de calcular sus huellas)."""
+        from . import leapp
+
+        r = self.report
+        st = self._step("decode")
+        st.status = "running"
+        base, span = self._base("decode"), self._span("decode")
+        await progress(r, base, "Decodificando artefactos con ALEAPP…")
+        loop = asyncio.get_running_loop()
+        last = [0.0]
+
+        def on_progress(fraction: float, message: str) -> None:
+            now = loop.time()
+            if now - last[0] < 1.0 and fraction < 1.0:
+                return
+            last[0] = now
+            loop.create_task(progress(r, min(base + int(fraction * span * 0.95), 99), message))
+
+        runner = self.leapp_run or leapp.run
+        try:
+            outcome = await runner("aleapp", "fs", [self.evidence], self.root / "decodificacion", on_progress)
+        except leapp.LeappUnavailable as exc:
+            st.status, st.detail = "skipped", str(exc)
+            return
+        except Exception as exc:
+            st.status, st.detail = "error", str(exc)
+            log.warning("ALEAPP falló: %s", exc)
+            r.findings.append(Finding(severity="warning", category="decodificacion",
+                                      title="La decodificación ampliada no se completó", detail=str(exc)))
+            return
+        r.findings.append(leapp.finding(outcome))
+        r.decoded += outcome.decoded
+        r.leapp.append(outcome.run)
+        r.artifacts.update(outcome.artifacts)
+        st.status = "done"
+        st.detail = f"{outcome.run.artifacts:,} artefactos · {outcome.run.records:,} registros"
 
     def _save(self) -> None:
         try:

@@ -220,6 +220,39 @@ def build_pdf(report: ScanReport, meta: dict, json_sha256: str, dest: Path) -> N
             ("CSV exportado", f"{m.csv_path} (SHA-256 {m.csv_sha256})"),
         ]))
 
+    for lr in report.leapp:
+        zona = "hora de Honduras (UTC-06:00)" if lr.tool == "iLEAPP" else "UTC"
+        story.append(Paragraph(_txt(f"Decodificación ampliada: {lr.tool} {lr.version or ''}"
+                                    + (f" ({lr.source})" if lr.source else "")), h2))
+        story.append(kv_table([
+            ("Artefactos con datos / registros", f"{lr.artifacts:,} / {lr.records:,}"),
+            ("Módulos ejecutados / con datos", f"{lr.modules_total:,} / {lr.modules_with_data:,}"),
+            ("Informe completo", lr.index_html or lr.report_dir),
+            ("Huellas del informe", f"{lr.sums_file} (SHA-256 {lr.sums_sha256})"),
+            ("Horas del informe de la herramienta", zona),
+        ]))
+    if report.decoded:
+        by_cat: dict[tuple[str, str], list[int]] = {}
+        for d in report.decoded:
+            agg = by_cat.setdefault((d.tool, d.category), [0, 0])
+            agg[0] += 1
+            agg[1] += d.records
+        rows = [[Paragraph("<b>Herramienta</b>", small), Paragraph("<b>Categoría</b>", small),
+                 Paragraph("<b>Artefactos</b>", small), Paragraph("<b>Registros</b>", small)]]
+        for (tool, cat), (n, recs) in sorted(by_cat.items(), key=lambda kv: (kv[0][0], -kv[1][1])):
+            rows.append([Paragraph(_txt(tool), small), Paragraph(_txt(cat), small),
+                         Paragraph(f"{n:,}", small), Paragraph(f"{recs:,}", small)])
+        t = Table(rows, colWidths=[25 * mm, 95 * mm, 25 * mm, 25 * mm], repeatRows=1)
+        t.setStyle(TableStyle([
+            ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#dddddd")),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef3f8")),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ]))
+        story += [Paragraph("Artefactos decodificados por categoría", h2), t, Paragraph(
+            "Resumen de lo decodificado por iLEAPP/ALEAPP (Alexis Brignoni y colaboradores, licencia MIT). El detalle "
+            "de cada artefacto, con su archivo de origen, está en el informe completo de la herramienta. Cada dato "
+            "que se use como conclusión debe verificarse en la fuente.", small)]
+
     sim = report.sim
     if sim is not None:
         story.append(Paragraph("SIM física y eSIM", h2))

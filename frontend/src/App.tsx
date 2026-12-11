@@ -17,7 +17,7 @@ import { AndroidDeviceCard } from "./components/AndroidDeviceCard";
 import { AndroidDeepDialog } from "./components/AndroidDeepDialog";
 import { AndroidActionDialog } from "./components/AndroidActionDialog";
 import { TrafficDialog } from "./components/TrafficDialog";
-import type { ScanReport } from "./types";
+import type { LeappStatus, ScanReport } from "./types";
 
 const SIN_EQUIPO = "sin-equipo";
 
@@ -26,6 +26,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [deepDialog, setDeepDialog] = useState(false);
   const [androidAction, setAndroidAction] = useState<"scan" | "chats" | "deep" | null>(null);
+  const [leapp, setLeapp] = useState<LeappStatus | null>(null);
   const [trafficDialog, setTrafficDialog] = useState(false);
   const [exportDialog, setExportDialog] = useState(false);
   const [explorer, setExplorer] = useState(false);
@@ -45,6 +46,14 @@ export default function App() {
     if (selected && !ids.includes(selected)) setSelected(ids[0] ?? null);
     else if (!selected && ids.length) setSelected(ids[0]);
   }, [idsKey, selected]);
+
+  // Herramientas de decodificación incluidas en esta instalación (iLEAPP / ALEAPP).
+  const { phase, getLeapp } = engine;
+  useEffect(() => {
+    if (phase !== "online") return;
+    getLeapp().then(setLeapp).catch(() => setLeapp(null));
+  }, [phase, getLeapp]);
+  const decodeNote = (tool: "ileapp" | "aleapp") => (leapp && !leapp[tool].available ? leapp[tool].note : undefined);
 
   const device = engine.devices.find((d) => d.udid === selected) ?? null;
   const androidDevice = androidDevices.find((d) => `android:${d.serial}` === selected) ?? null;
@@ -70,6 +79,7 @@ export default function App() {
       onExplore={() => setExplorer(true)}
       onOpenViewer={r.kind === "suite" && r.output_dir ? () => engine.openViewer(r.output_dir!) : undefined}
       onOpenCase={r.output_dir ? () => engine.reveal(r.output_dir!) : undefined}
+      onOpenDecoded={(index, folder) => engine.openDecoded(r.scan_id, index, folder)}
       onRescan={() =>
         r.kind === "traffic"
           ? setTrafficDialog(true)
@@ -112,6 +122,7 @@ export default function App() {
           load={engine.getBackupEncryption}
           start={engine.startDeepExtraction}
           getFree={engine.getStorageFree}
+          decodeNote={decodeNote("ileapp")}
           onClose={() => setDeepDialog(false)}
         />
       )}
@@ -130,6 +141,7 @@ export default function App() {
           load={engine.getAndroidStorage}
           start={engine.startAndroidDeep}
           getFree={engine.getStorageFree}
+          decodeNote={decodeNote("aleapp")}
           onClose={() => setAndroidAction(null)}
         />
       )}

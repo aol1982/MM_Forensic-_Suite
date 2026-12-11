@@ -41,3 +41,7 @@ frontend/src-tauri/resources/platform-tools/*
 !frontend/src-tauri/resources/platform-tools/LEEME.txt
 frontend/src-tauri/resources/usb_driver/*
 !frontend/src-tauri/resources/usb_driver/LEEME.txt
+
+# iLEAPP y ALEAPP: se descargan (con huella verificada) al compilar los instaladores
+frontend/src-tauri/resources/leapp/ileapp/
+frontend/src-tauri/resources/leapp/aleapp/

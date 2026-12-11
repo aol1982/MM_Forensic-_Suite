@@ -29,10 +29,11 @@ Al terminar, los resultados se ven por severidad en la misma pantalla, con la pe
 | 4 | Análisis de artefactos (mensajes, llamadas, contactos, fotos, Safari, TCC, PowerLog, Wi-Fi, procesos, reinicios, uso de datos) | MM Forensic Suite | No |
 | 5 | Registro unificado: conexiones y eventos del logarchive (funciona con iOS 27 aunque la Mac sea más antigua) | Mandiant macos-UnifiedLogs | No |
 | 6 | Búsqueda de spyware con indicadores públicos | Amnistía Internacional · MVT | No |
-| 7 | Validación cruzada del sysdiagnose (procesos ocultos, instalaciones, TCC, reinicios) | CERT-UE · EC-DIGIT-CSIRC | No |
-| 8 | Captura de red en vivo (pcapng con el proceso que genera cada conexión) | MM Forensic Suite · pymobiledevice3 | Sí |
-| 9 | Verificación de integridad (hashes de indicios y cadena de la bitácora) | MM Forensic Suite | No |
-| 10 | Informe (dictamen por n8n si está configurado; siempre PDF de resultados) | MM Forensic Suite | No |
+| 7 | Decodificación ampliada de la copia y del sysdiagnose (mensajería, redes sociales, ubicaciones, uso de apps, Biome/KnowledgeC y cientos de artefactos más) | Alexis Brignoni y colaboradores · iLEAPP | No |
+| 8 | Validación cruzada del sysdiagnose (procesos ocultos, instalaciones, TCC, reinicios) | CERT-UE · EC-DIGIT-CSIRC | No |
+| 9 | Captura de red en vivo (pcapng con el proceso que genera cada conexión) | MM Forensic Suite · pymobiledevice3 | Sí |
+| 10 | Verificación de integridad (hashes de indicios y cadena de la bitácora) | MM Forensic Suite | No |
+| 11 | Informe (dictamen por n8n si está configurado; siempre PDF de resultados) | MM Forensic Suite | No |
 
 Todas las detecciones de herramientas de terceros se presentan como **advertencia para revisar en la fuente**: la suite no da por confirmado un compromiso sin verificación del perito.
 
@@ -162,6 +163,29 @@ seleccionar un equipo aparecen solo las acciones de su tipo:
 
 Varios equipos pueden trabajar al mismo tiempo: cada uno tiene su propio progreso e informe.
 API: `GET /api/android/{serial}/storage`, `POST /api/android/{serial}/deep-extraction`.
+
+## Decodificación ampliada (iLEAPP y ALEAPP)
+
+Los instaladores incluyen los binarios oficiales de **iLEAPP** (iOS) y **ALEAPP** (Android), de Alexis Brignoni y
+colaboradores (licencia MIT), en una versión fijada cuya huella SHA-256 se comprueba al compilar
+(`frontend/src-tauri/resources/leapp/SHA256SUMS.txt`). La suite los ejecuta como procesos aparte sobre la evidencia
+ya adquirida; no hablan con el equipo.
+
+- **iOS:** sobre la copia de seguridad ya descifrada (la contraseña nunca se pasa a la herramienta) y, en una segunda
+  pasada, sobre el sysdiagnose. Está en la extracción profunda (componente «Decodificación ampliada») y como módulo
+  de la suite por casos; en un caso el informe queda en `Trabajo/<equipo>/decodificacion/`.
+- **Android:** sobre la carpeta `evidencia/` de la extracción profunda (informe de errores, almacenamiento
+  compartido, bases de apps obtenidas con root), **después** de calcular `hashes.csv`. El informe queda en
+  `decodificacion/`, fuera de la evidencia.
+- Cada informe (HTML navegable, TSV y base LAVA en SQLite) lleva un `SHA256SUMS.txt` con la huella de todos sus
+  archivos. La suite resume los artefactos por categoría en su pestaña «Artefactos decodificados» y en el PDF.
+- iLEAPP escribe las horas en hora de Honduras (UTC-06:00); ALEAPP no permite elegir zona y las deja en UTC.
+- Lo que estas herramientas decodifican es un punto de partida: cada dato que se use como conclusión debe
+  verificarse en la fuente (el archivo de origen aparece junto a cada artefacto).
+
+En macOS se incluye el `.dmg` oficial sin modificar: la primera vez que se usa, la suite comprueba su huella e
+instala la app en su carpeta de trabajo. API: `GET /api/leapp`, `POST /api/scans/{id}/open-decoded`.
+Comprobación de arranque: `forensic-engine --leapp-check`.
 
 ## Autoría, términos de uso y terceros
 

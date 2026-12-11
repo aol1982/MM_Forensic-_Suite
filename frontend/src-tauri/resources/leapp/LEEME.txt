@@ -1,0 +1,14 @@
+iLEAPP y ALEAPP (decodificación ampliada de artefactos)
+
+El flujo de compilación de los instaladores descarga aquí los binarios oficiales de
+iLEAPP (iOS) y ALEAPP (Android), de Alexis Brignoni y colaboradores (licencia MIT),
+en la versión fijada en SHA256SUMS.txt, y comprueba su huella antes de incluirlos.
+La suite los ejecuta como procesos aparte sobre la evidencia ya adquirida.
+
+  ileapp/   aleapp/      un binario por herramienta según el sistema:
+                         Windows  -> <herramienta>.exe (+ LICENSES)
+                         Linux    -> <herramienta>.AppImage
+                         macOS    -> el .dmg oficial, sin modificar; la suite instala la app
+                                     en su carpeta de trabajo la primera vez que se usa.
+
+Fuente: https://github.com/abrignoni/iLEAPP  ·  https://github.com/abrignoni/ALEAPP

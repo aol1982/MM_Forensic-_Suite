@@ -74,8 +74,10 @@ def test_full_extraction(tmp_path, monkeypatch):
     monkeypatch.setattr(mod.AndroidScan, "__init__", _patched_scan_init(mod.AndroidScan.__init__))
     client = DeepClient()
     dest = tmp_path / "externo"
+    calls = []
     job = AndroidDeepExtraction("ABC123", tmp_path / "trabajo", client, authorized=True, chats_authorized=True,
-                                storage_dir=dest, device_meta={"manufacturer": "samsung", "model": "SM-S918B"})
+                                storage_dir=dest, device_meta={"manufacturer": "samsung", "model": "SM-S918B"},
+                                leapp_runner=fake_leapp(calls))
     rep = run(job)
     assert rep.status == "finished", rep.error
     assert rep.kind == "android_deep"
@@ -83,13 +85,17 @@ def test_full_extraction(tmp_path, monkeypatch):
     states = {s.id: s.status for s in rep.steps}
     assert states["analysis"] == "done" and states["bugreport"] == "done" and states["storage"] == "done"
     assert states["apks"] == "done" and states["chats"] == "skipped" and states["hashes"] == "done"
+    assert states["decode"] == "done" and rep.leapp[0].tool == "ALEAPP" and rep.decoded[0].records == 7
+    assert calls == [("aleapp", "fs", [dest / "android_deep" / rep.scan_id / "evidencia"])]
     # Android/data no se toca; solo Android/media
     assert "/sdcard/Android/media" in client.pulls and "/sdcard/Android" not in client.pulls
     assert "/sdcard/DCIM" in client.pulls
     root = dest / "android_deep" / rep.scan_id
     rows = list(csv.DictReader(open(root / "hashes.csv", encoding="utf-8")))
     paths = {r["ruta"] for r in rows}
-    assert "apks/com.whatsapp.apk" in paths and any(p.startswith("bugreport/") for p in paths)
+    assert "evidencia/apks/com.whatsapp.apk" in paths
+    assert any(p.startswith("evidencia/bugreport/bugreport-") for p in paths)
+    assert not any(p.startswith("decodificacion/") for p in paths)  # las huellas son de la evidencia
     assert all(len(r["sha256"]) == 64 for r in rows)
     assert (tmp_path / "trabajo" / "reports" / f"{rep.scan_id}.json").exists()
 
@@ -100,8 +106,44 @@ def test_selected_components_only(tmp_path, monkeypatch):
     rep = run(job)
     states = {s.id: s.status for s in rep.steps}
     assert states == {"analysis": "skipped", "bugreport": "skipped", "storage": "skipped",
-                      "apks": "done", "chats": "skipped", "hashes": "done"}
+                      "apks": "done", "chats": "skipped", "hashes": "done", "decode": "skipped"}
     assert all(p.endswith(".apk") for p in client.pulls)
+
+
+def fake_leapp(calls, fail=None):
+    from app.leapp import LeappOutcome
+    from app.models import DecodedArtifact, LeappRun
+
+    async def runner(tool, input_type, inputs, out_base, on_progress=None, folder=None, source=None):
+        calls.append((tool, input_type, inputs))
+        if fail:
+            raise fail
+        if on_progress:
+            on_progress(1.0, "fin")
+        name = {"ileapp": "iLEAPP", "aleapp": "ALEAPP"}[tool]
+        rep = out_base / (folder or name)
+        rep.mkdir(parents=True)
+        (rep / "index.html").write_text("x")
+        return LeappOutcome(
+            run=LeappRun(tool=name, version="2026.5.0", input_type=input_type, source=source, report_dir=str(rep),
+                         index_html=str(rep / "index.html"), artifacts=1, records=7, modules_total=10,
+                         modules_with_data=1, sums_file=str(rep / "SHA256SUMS.txt"), sums_sha256="a" * 64),
+            decoded=[DecodedArtifact(tool=name, category="Chats", name="WhatsApp - Mensajes", records=7)],
+            artifacts={str(rep / "SHA256SUMS.txt"): "a" * 64})
+    return runner
+
+
+def test_decode_unavailable_or_failed(tmp_path):
+    from app.leapp import LeappError, LeappUnavailable
+    job = AndroidDeepExtraction("ABC123", tmp_path / "a", DeepClient(), components=["apks", "decode"], authorized=True,
+                                leapp_runner=fake_leapp([], LeappUnavailable("ALEAPP no está incluido")))
+    rep = run(job)
+    assert rep.status == "finished" and {s.id: s.status for s in rep.steps}["decode"] == "skipped"
+    job = AndroidDeepExtraction("ABC123", tmp_path / "b", DeepClient(), components=["apks", "decode"], authorized=True,
+                                leapp_runner=fake_leapp([], LeappError("falló")))
+    rep = run(job)
+    assert rep.status == "finished" and {s.id: s.status for s in rep.steps}["decode"] == "error"
+    assert any(f.category == "decodificacion" and f.severity == "warning" for f in rep.findings)
 
 
 def _patched_scan_init(orig):

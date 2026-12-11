@@ -543,7 +543,9 @@ class AndroidChatsScan:
             await progress(r, 25, "Copiando bases de mensajes…")
             copied: dict[str, list[Path]] = {}
             for pkg, label in CHAT_APPS:
-                folder = evidence / pkg
+                # Misma disposición que en el equipo (<paquete>/databases) para que otras
+                # herramientas, como ALEAPP, reconozcan las bases.
+                folder = evidence / pkg / "databases"
                 for name in ("msgstore.db", "msgstore.db-wal", "msgstore.db-shm", "wa.db"):
                     dest = folder / name
                     ok = await self.client.copy_root_file(self.serial, f"/data/data/{pkg}/databases/{name}", dest)
@@ -559,7 +561,7 @@ class AndroidChatsScan:
             st.status = "running"
             await progress(r, 60, "Analizando los chats…")
             for pkg, label in CHAT_APPS:
-                db = evidence / pkg / "msgstore.db"
+                db = evidence / pkg / "databases" / "msgstore.db"
                 if pkg not in copied or not db.exists():
                     continue
                 try:

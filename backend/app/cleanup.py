@@ -63,19 +63,24 @@ def register_storage_base(work_dir: Path, base: Path) -> None:
         path.write_text(json.dumps(known, indent=2), encoding="utf-8")
 
 
-def _extra_bases(work_dir: Path) -> list[Path]:
+def storage_bases(work_dir: Path) -> list[Path]:
+    """Carpetas de destino elegidas por el usuario para sus extracciones."""
     import json
 
     try:
-        return [Path(p) / "deep" for p in json.loads((work_dir / STORAGE_REGISTRY).read_text(encoding="utf-8"))]
+        return [Path(p) for p in json.loads((work_dir / STORAGE_REGISTRY).read_text(encoding="utf-8"))]
     except (OSError, ValueError):
         return []
+
+
+def _extra_bases(work_dir: Path) -> list[Path]:
+    return [base / sub for base in storage_bases(work_dir) for sub in ("deep", "android_deep")]
 
 
 def list_targets(work_dir: Path) -> list[CleanupTarget]:
     """Extracciones profundas y evidencias de escaneos que siguen en disco."""
     targets: list[CleanupTarget] = []
-    for base in (work_dir / "deep", work_dir / "evidence", *_extra_bases(work_dir)):
+    for base in (work_dir / "deep", work_dir / "android_deep", work_dir / "evidence", *_extra_bases(work_dir)):
         if not base.is_dir():
             continue
         for d in sorted(base.iterdir()):

@@ -121,6 +121,49 @@ jobs:
           fi
           ls -la "$res"/*
 
+      - name: iLEAPP y ALEAPP (decodificación ampliada)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver=2026.5.0
+          res=frontend/src-tauri/resources/leapp
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            macOS-ARM64) suf=macos-arm64.dmg ;;
+            macOS-X64) suf=macos-x64.dmg ;;
+            Linux-X64) suf=linux-x64.AppImage ;;
+            Windows-X64) suf=windows-x64-portable.zip ;;
+            *) echo "Sin binarios de iLEAPP/ALEAPP para $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          hash() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+          work=$(mktemp -d)
+          for name in iLEAPP ALEAPP; do
+            tool=$(echo "$name" | tr 'A-Z' 'a-z')
+            file="$name-$ver-$suf"
+            curl -fsSL --retry 3 -o "$work/$file" "https://github.com/abrignoni/$name/releases/download/v$ver/$file"
+            # Solo se aceptan los binarios oficiales cuya huella está fijada en el repositorio.
+            want=$(grep " $file\$" "$res/SHA256SUMS.txt" | cut -d' ' -f1)
+            got=$(hash "$work/$file")
+            if [ -z "$want" ] || [ "$want" != "$got" ]; then echo "Huella inesperada de $file: $got"; exit 1; fi
+            mkdir -p "$res/$tool"
+            case "$suf" in
+              *.dmg)
+                cp "$work/$file" "$res/$tool/$file"
+                echo "$got  $file" > "$res/$tool/SHA256SUMS.txt" ;;
+              *.AppImage)
+                cp "$work/$file" "$res/$tool/$tool.AppImage"
+                chmod +x "$res/$tool/$tool.AppImage" ;;
+              *.zip)
+                python -m zipfile -e "$work/$file" "$work/$tool"
+                cp "$work/$tool/$tool.exe" "$res/$tool/"
+                if [ -d "$work/$tool/LICENSES" ]; then cp -R "$work/$tool/LICENSES" "$res/$tool/"; fi ;;
+            esac
+          done
+          ls -la "$res" "$res"/ileapp "$res"/aleapp
+          # El motor empaquetado debe poder arrancar ambas herramientas en este sistema.
+          export MMFS_LEAPP_DIR="$PWD/$res"
+          export FE_WORK_DIR="$work/trabajo"
+          backend/dist/forensic-engine --leapp-check
+
       - name: Dependencias de la interfaz
         working-directory: frontend
         run: npm install

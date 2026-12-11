@@ -49,19 +49,20 @@ STEPS = [
     ("analysis", "Análisis adicional de la copia"),
     ("sim", "SIM física y eSIM"),
     ("sysdiagnose", "Sysdiagnose y shutdown.log"),
+    ("decode", "Decodificación ampliada (iLEAPP)"),
 ]
 
 # Qué se puede elegir extraer. «backup» (copia cifrada y descifrada) es requisito de mvt y del análisis.
-COMPONENTS = ["backup", "mvt", "analysis", "device", "sim", "sysdiagnose"]
+COMPONENTS = ["backup", "mvt", "analysis", "device", "sim", "sysdiagnose", "decode"]
 COMPONENT_STEPS = {
     "backup": ["prepare", "backup", "restore", "decrypt"],
     "mvt": ["mvt"], "analysis": ["analysis"], "device": ["device"],
-    "sim": ["sim"], "sysdiagnose": ["sysdiagnose"],
+    "sim": ["sim"], "sysdiagnose": ["sysdiagnose"], "decode": ["decode"],
 }
 
 # Peso de cada paso en la barra de progreso global (suma 100).
-WEIGHTS = {"iocs": 2, "prepare": 3, "backup": 45, "restore": 2, "decrypt": 10, "mvt": 18,
-           "device": 4, "analysis": 5, "sim": 2, "sysdiagnose": 9}
+WEIGHTS = {"iocs": 2, "prepare": 3, "backup": 40, "restore": 2, "decrypt": 10, "mvt": 15,
+           "device": 4, "analysis": 5, "sim": 2, "sysdiagnose": 9, "decode": 8}
 SYSDIAGNOSE_TIMEOUT = 15 * 60
 MVT_MODULE_RE = re.compile(r"Running module", re.I)
 MVT_ALERTS_RE = re.compile(r"MVT produced (\d+) (CRITICAL|HIGH|MEDIUM|LOW) alerts?", re.I)
@@ -139,7 +140,9 @@ class DeepExtraction:
                  password: str | None = None, iocs: IocChecker | None = None,
                  device: DeviceInfo | None = None, components: list[str] | None = None,
                  storage_dir: Path | None = None,
-                 command_runner: Callable[..., Awaitable[int]] | None = None) -> None:
+                 command_runner: Callable[..., Awaitable[int]] | None = None,
+                 leapp_runner: Callable[..., Awaitable[Any]] | None = None) -> None:
+        self.leapp_run = leapp_runner
         self.report = ScanReport(
             scan_id=uuid.uuid4().hex[:12],
             kind="deep",
@@ -149,8 +152,8 @@ class DeepExtraction:
             steps=[StepStatus(id=i, label=l) for i, l in STEPS],
         )
         chosen = set(COMPONENTS if not components else components) & set(COMPONENTS)
-        if chosen & {"mvt", "analysis"}:
-            chosen.add("backup")  # ambos trabajan sobre la copia descifrada
+        if chosen & {"mvt", "analysis", "decode"}:
+            chosen.add("backup")  # todos trabajan sobre la copia descifrada
         if not chosen:
             raise DeepExtractionError("Selecciona al menos un elemento para extraer")
         self.components = chosen
@@ -407,6 +410,12 @@ class DeepExtraction:
                 else:
                     self._skip("sysdiagnose")
 
+                # 10. Decodificación ampliada (al final: ya no necesita el equipo conectado) ----
+                if "decode" in self.components:
+                    await self._decode_step(decrypted_dir)
+                else:
+                    self._skip("decode")
+
             r.status = "finished"
         except Exception as exc:
             log.exception("Extracción profunda fallida")
@@ -428,6 +437,49 @@ class DeepExtraction:
         self._save()
         await progress(r, 100, "Extracción completada" if r.status == "finished" else "Extracción con errores")
         return r
+
+    async def _decode_step(self, decrypted_dir: Path) -> None:
+        """iLEAPP sobre la copia descifrada y, si lo hay, sobre el sysdiagnose."""
+        from . import leapp
+
+        r = self.report
+        st = await self._begin("decode", "Decodificando artefactos con iLEAPP…")
+        if not (decrypted_dir / "Manifest.db").exists():
+            st.status, st.detail = "skipped", "No hay copia descifrada que decodificar"
+            return
+        sysdiag = sorted((self.root / "sysdiagnose").glob("*.tar.gz")) if (self.root / "sysdiagnose").is_dir() else []
+        passes = [("itunes", decrypted_dir, "iLEAPP_copia", "copia de seguridad")]
+        passes += [("gz", sysdiag[-1], "iLEAPP_sysdiagnose", "sysdiagnose")] if sysdiag else []
+        runner = self.leapp_run or leapp.run
+        out_base = self.root / "decodificacion"
+        done: list[str] = []
+        for i, (input_type, source, folder, label) in enumerate(passes):
+            lo, hi = i / len(passes), (i + 1) / len(passes)
+
+            def on_progress(f: float, m: str, lo: float = lo, hi: float = hi, label: str = label) -> None:
+                self._emit_threadsafe("decode", (lo + f * (hi - lo)) * 0.97, f"{m} · {label}")
+
+            try:
+                outcome = await runner("ileapp", input_type, [source], out_base, on_progress,
+                                       folder=folder, source=label)
+            except leapp.LeappUnavailable as exc:
+                st.status, st.detail = "skipped", str(exc)
+                return
+            except Exception as exc:
+                log.warning("iLEAPP falló (%s): %s", label, exc)
+                r.findings.append(Finding(severity="warning", category="decodificacion",
+                                          title=f"La decodificación ampliada no se completó ({label})",
+                                          detail=str(exc)))
+                continue
+            r.findings.append(leapp.finding(outcome))
+            r.decoded += outcome.decoded
+            r.leapp.append(outcome.run)
+            r.artifacts.update(outcome.artifacts)
+            done.append(f"{label}: {outcome.run.artifacts:,} artefactos, {outcome.run.records:,} registros")
+        if done:
+            st.status, st.detail = "done", " · ".join(done)
+        else:
+            st.status, st.detail = "error", "iLEAPP no pudo decodificar la evidencia"
 
     async def _iocs_step(self, st: StepStatus) -> None:
         """Carga (y actualiza) los indicadores y deja constancia de cuáles se usaron."""

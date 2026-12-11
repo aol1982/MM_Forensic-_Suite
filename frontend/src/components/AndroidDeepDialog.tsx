@@ -9,18 +9,21 @@ const OPTIONS = [
   { id: "storage", label: "Almacenamiento compartido", hint: "Fotos, videos, descargas, documentos y multimedia de las apps (incluido WhatsApp), con fechas originales." },
   { id: "apks", label: "Paquetes APK de las apps del usuario", hint: "Copia de cada app instalada por el usuario, para analizarla aparte." },
   { id: "chats", label: "Chats de WhatsApp (requiere root)", hint: "Bases de mensajes en solo lectura y exportación a CSV. Sin root se omite." },
+  { id: "decode", label: "Decodificación ampliada (ALEAPP)", hint: "Decodifica cientos de artefactos de lo extraído (informe de errores, almacenamiento, bases de apps). Se ejecuta al final, después de calcular las huellas." },
 ];
-const DEFAULT = ["analysis", "bugreport", "storage", "apks"];
+const DEFAULT = ["analysis", "bugreport", "storage", "apks", "decode"];
 
 interface Props {
   device: AndroidDevice;
   load: (serial: string, components: string[]) => Promise<AndroidStorage>;
   start: (serial: string, body: AndroidDeepRequest) => Promise<string | null>;
   getFree: (path: string) => Promise<{ path: string; free: number }>;
+  /** Si la herramienta de decodificación no viene en esta instalación, el motivo. */
+  decodeNote?: string;
   onClose: () => void;
 }
 
-export function AndroidDeepDialog({ device, load, start, getFree, onClose }: Props) {
+export function AndroidDeepDialog({ device, load, start, getFree, decodeNote, onClose }: Props) {
   const [chosen, setChosen] = useState<Set<string>>(new Set(DEFAULT));
   const [info, setInfo] = useState<AndroidStorage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +49,11 @@ export function AndroidDeepDialog({ device, load, start, getFree, onClose }: Pro
   const spaceOk = !overHalf || (destination ? destOk : acceptDefault && need !== null && defFree !== null && need <= defFree);
   const chatsOk = !chosen.has("chats") || chatsConsent;
   const canStart = !!info && consent && chatsOk && !busy && chosen.size > 0 && spaceOk;
-  const allChosen = chosen.size === OPTIONS.length;
+  useEffect(() => {
+    if (decodeNote) setChosen((prev) => (prev.has("decode") ? new Set([...prev].filter((c) => c !== "decode")) : prev));
+  }, [decodeNote]);
+  const selectable = OPTIONS.filter((o) => !(o.id === "decode" && decodeNote)).map((o) => o.id);
+  const allChosen = selectable.every((id) => chosen.has(id));
 
   const toggle = (id: string) =>
     setChosen((prev) => {
@@ -102,7 +109,7 @@ export function AndroidDeepDialog({ device, load, start, getFree, onClose }: Pro
               <button
                 type="button"
                 className="text-xs text-probe hover:underline"
-                onClick={() => setChosen(allChosen ? new Set() : new Set(OPTIONS.map((o) => o.id)))}
+                onClick={() => setChosen(allChosen ? new Set() : new Set(selectable))}
               >
                 {allChosen ? "Quitar todo" : "Seleccionar todo"}
               </button>
@@ -112,12 +119,13 @@ export function AndroidDeepDialog({ device, load, start, getFree, onClose }: Pro
                 <input
                   type="checkbox"
                   checked={chosen.has(o.id)}
+                  disabled={o.id === "decode" && !!decodeNote}
                   onChange={() => toggle(o.id)}
                   className="mt-0.5 h-4 w-4 accent-[var(--color-probe)]"
                 />
                 <span>
                   {o.label}
-                  <span className="block text-xs text-slate-500">{o.hint}</span>
+                  <span className="block text-xs text-slate-500">{o.id === "decode" && decodeNote ? decodeNote : o.hint}</span>
                 </span>
               </label>
             ))}

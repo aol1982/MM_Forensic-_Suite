@@ -80,7 +80,9 @@ def _bundled_copy(folder: Path) -> Path | None:
     src = folder / ADB_NAME
     if not src.is_file():
         return None
-    base = Path(os.environ.get("FE_WORK_DIR") or (Path.home() / ".mm-forensic-suite")) / "platform-tools"
+    from .config import default_work_dir
+
+    base = Path(os.environ.get("FE_WORK_DIR") or default_work_dir()) / "platform-tools"
     try:
         base.mkdir(parents=True, exist_ok=True)
         for item in folder.iterdir():

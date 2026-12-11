@@ -1,0 +1,11 @@
+# iLEAPP y ALEAPP v2026.5.0: huellas SHA-256 de los binarios oficiales publicados en
+# https://github.com/abrignoni/iLEAPP/releases y https://github.com/abrignoni/ALEAPP/releases
+# La compilación de los instaladores solo acepta descargas que coincidan con estas huellas.
+52b5c580b88795a8ac21f981a924d31329b780a48c04e5d0d63fcc8196e2af2a  iLEAPP-2026.5.0-linux-x64.AppImage
+1eb313cbe7a211c4770bb710178a6124dc2f2d42c8a81edd2d1d52fac92854c4  iLEAPP-2026.5.0-macos-arm64.dmg
+4bdbe85e9efe212dce35f443e4106c4378b734caa655cbc03a6422e1379b3e86  iLEAPP-2026.5.0-macos-x64.dmg
+27f576a0c326d32c68e87895c374e031bc245977be71c4c8cda74ee71f83f92c  iLEAPP-2026.5.0-windows-x64-portable.zip
+837850ec64914b44da8e934c26607aa775f48522558dfd84ef69f380dff3bc11  ALEAPP-2026.5.0-linux-x64.AppImage
+de3505f30a10d49b4ce90f496e7b0de347a02152ed0e1eb3e613f3f0e4b2268b  ALEAPP-2026.5.0-macos-arm64.dmg
+4a687895b57ea2ba6adbabe252f5164d3859b1c2da4cfaa8973d5719a280c75a  ALEAPP-2026.5.0-macos-x64.dmg
+f91d4eda673c18fca65b4552619655dc2f4dabb18b97bf3e7c1b0ab5686e02e1  ALEAPP-2026.5.0-windows-x64-portable.zip

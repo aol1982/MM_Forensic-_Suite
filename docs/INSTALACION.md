@@ -48,6 +48,16 @@ Con AppImage instala aparte `usbmuxd` y `libimobiledevice-utils` desde tu gestor
 
 Todos los instaladores traen las **Android SDK Platform-Tools** oficiales de Google dentro de la carpeta de la aplicación. La suite usa ese `adb` siempre, sin instalar el SDK ni modificar el `PATH` ni otras variables del sistema: al arrancar, la app le indica al motor la ruta de `adb` mediante variables de entorno propias de su proceso (`MMFS_PLATFORM_TOOLS`, `MMFS_ADB`, `PATH`). Si en algún caso hay que usar otro `adb`, se puede borrar o renombrar la carpeta `platform-tools` de la aplicación; entonces la suite lo busca en el `PATH` y en las carpetas habituales del SDK.
 
+## Decodificación ampliada: iLEAPP y ALEAPP incluidos
+
+Los instaladores traen los binarios oficiales de iLEAPP (iOS) y ALEAPP (Android), sin modificar. Por eso cada instalador pesa entre 150 y 180 MB más. No hay que instalar Python ni nada adicional.
+
+- **macOS:** van como los `.dmg` oficiales dentro de la app. La primera vez que se usa la decodificación, la suite comprueba la huella del `.dmg` e instala la herramienta en su carpeta de trabajo.
+- **Linux:** van como AppImage y necesitan glibc 2.35 o posterior (Ubuntu 22.04, Debian 12 o más recientes).
+- **Windows:** van como `ileapp.exe` y `aleapp.exe` portables.
+
+Si una herramienta no puede arrancar en el equipo, el paso de decodificación lo indica y el resto de la extracción no se ve afectado.
+
 ## Casos
 
 Los casos de la suite se crean por defecto en `Documentos/MM Forensic Suite/Casos/<caso>` (se puede elegir otra carpeta). Los informes del escaneo rápido se exportan a `Documentos/MM Forensic Suite/Informes`.

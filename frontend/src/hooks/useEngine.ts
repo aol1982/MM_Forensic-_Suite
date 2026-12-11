@@ -16,6 +16,7 @@ import type {
   AndroidDevices,
   AndroidDeepRequest,
   AndroidStorage,
+  LeappStatus,
   ScanReport,
   SuiteCaseInfo,
   SuiteCatalog,
@@ -577,6 +578,24 @@ export function useEngine() {
     await client.current?.post("/api/reveal", { path });
   }, []);
 
+  /** Disponibilidad de iLEAPP y ALEAPP en esta instalación. */
+  const getLeapp = useCallback(async (): Promise<LeappStatus> => {
+    if (!client.current) throw new Error("Motor no disponible");
+    return client.current.get<LeappStatus>("/api/leapp");
+  }, []);
+
+  /** Abre el informe de iLEAPP/ALEAPP de un análisis (o su carpeta, con reveal). */
+  const openDecoded = useCallback(
+    async (scanId: string, index: number, revealFolder = false) => {
+      try {
+        await client.current?.post(`/api/scans/${scanId}/open-decoded`, { index, reveal: revealFolder });
+      } catch (e) {
+        log("error", String(e).replace(/^Error:\s*/, ""), "decodificación");
+      }
+    },
+    [log],
+  );
+
   const getCleanup = useCallback(async () => {
     if (!client.current) throw new Error("Motor no disponible");
     return client.current.get<CleanupInfo>("/api/cleanup");
@@ -643,6 +662,8 @@ export function useEngine() {
     getExportDir,
     explorerGet,
     reveal,
+    getLeapp,
+    openDecoded,
     getCleanup,
     startCleanup,
     cleanup,

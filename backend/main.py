@@ -39,7 +39,7 @@ from app import __version__
 from app.backup_reader import BackupReader, BackupReaderError, list_mvt_results, read_mvt_module
 from app.config import ALLOWED_ORIGINS, Settings, default_reports_dir
 from app.device_scanner import DeviceScanner, DeviceScannerError
-from app.cleanup import disk_encryption_status, list_targets, register_storage_base, secure_delete
+from app.cleanup import disk_encryption_status, list_targets, register_storage_base, secure_delete, storage_bases
 from app.deep_extraction import (
     DeepExtraction, DeepExtractionError, disk_requirements, exceeds_half, needed_bytes, validate_destination,
 )
@@ -657,6 +657,8 @@ def create_app(settings: Settings) -> FastAPI:
         """Muestra un fichero o carpeta de trabajo o de informes exportados en el gestor de archivos."""
         target = Path(body.path).resolve()
         roots = [settings.work_dir.resolve(), *exported_dirs]
+        roots += [b.resolve() for b in storage_bases(settings.work_dir)]
+        roots += [Path(r.output_dir).resolve() for r in scans.values() if r.output_dir]
         if not target.exists() or not any(root in (target, *target.parents) for root in roots):
             raise HTTPException(400, "Ruta fuera de las carpetas de la aplicación")
         if sys.platform == "darwin":
@@ -665,6 +667,38 @@ def create_app(settings: Settings) -> FastAPI:
             cmd = ["explorer", f"/select,{target}"]
         else:
             cmd = ["xdg-open", str(target if target.is_dir() else target.parent)]
+        await asyncio.to_thread(subprocess.Popen, cmd)
+        return {"ok": True}
+
+    @app.get("/api/leapp", dependencies=auth)
+    async def leapp_status() -> dict:
+        """Disponibilidad de iLEAPP y ALEAPP en esta instalación."""
+        from app import leapp
+
+        return await asyncio.to_thread(leapp.availability)
+
+    @app.post("/api/scans/{scan_id}/open-decoded", dependencies=auth)
+    async def open_decoded(scan_id: str, body: dict) -> dict:
+        """Abre el informe de iLEAPP/ALEAPP de un análisis (la ruta sale del propio informe, no del cliente)."""
+        report = _load_report(scan_id)
+        try:
+            entry = report.leapp[int(body.get("index", 0))]
+        except (IndexError, TypeError, ValueError) as exc:
+            raise HTTPException(404, "Este análisis no tiene informe de decodificación") from exc
+        folder = Path(entry.report_dir)
+        index = Path(entry.index_html) if entry.index_html else None
+        if body.get("reveal") or index is None or not index.is_file():
+            target = folder
+            if not target.is_dir():
+                raise HTTPException(404, "La carpeta del informe ya no existe")
+            cmd = {"darwin": ["open", str(target)], "win32": ["explorer", str(target)]}.get(sys.platform, ["xdg-open", str(target)])
+        else:
+            if index.name != "index.html" or index.parent != folder:
+                raise HTTPException(400, "Informe no válido")
+            if sys.platform == "win32":
+                await asyncio.to_thread(os.startfile, str(index))  # type: ignore[attr-defined]
+                return {"ok": True}
+            cmd = ["open", str(index)] if sys.platform == "darwin" else ["xdg-open", str(index)]
         await asyncio.to_thread(subprocess.Popen, cmd)
         return {"ok": True}
 
@@ -923,7 +957,7 @@ def selfcheck() -> int:
         "app.sim_scanner",
         "app.traffic_scanner",
         "app.adb_client",
-        "app.android_scanner", "app.android_deep",
+        "app.android_scanner", "app.android_deep", "app.leapp",
         "app.messaging",
         "app.suite",
         "forense.adquisicion_ios",
@@ -1005,12 +1039,28 @@ def _magic_stub_if_needed() -> None:
     stub.MagicException = RuntimeError
     sys.modules["magic"] = stub
 
+def leapp_check() -> int:
+    """Comprueba que iLEAPP y ALEAPP incluidos arrancan en este sistema (lo usa la compilación)."""
+    from app import leapp
+
+    failed = 0
+    for tool, name in leapp.TOOLS.items():
+        try:
+            print(f"{name}: {asyncio.run(leapp.tool_version(tool))}")
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print(f"{name}: ERROR {exc}")
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     configure_tls()
     configure_offline_suffix_list()
     if argv[:1] == ["--selfcheck"]:
         sys.exit(selfcheck())
+    if argv[:1] == ["--leapp-check"]:
+        sys.exit(leapp_check())
     if argv[:1] == ["--mvt-ios"]:
         run_mvt_ios(argv[1:])
         return
