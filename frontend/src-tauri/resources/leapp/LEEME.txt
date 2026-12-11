@@ -7,7 +7,8 @@ La suite los ejecuta como procesos aparte sobre la evidencia ya adquirida.
 
   ileapp/   aleapp/      un binario por herramienta según el sistema:
                          Windows  -> <herramienta>.exe (+ LICENSES)
-                         Linux    -> <herramienta>.AppImage
+                         Linux    -> <herramienta>.AppImage.gz (el AppImage oficial comprimido; la suite
+                                     lo descomprime en su carpeta de trabajo la primera vez, comprobando su huella)
                          macOS    -> el .dmg oficial, sin modificar; la suite instala la app
                                      en su carpeta de trabajo la primera vez que se usa.
 

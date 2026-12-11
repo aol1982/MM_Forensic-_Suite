@@ -53,7 +53,7 @@ Todos los instaladores traen las **Android SDK Platform-Tools** oficiales de Goo
 Los instaladores traen los binarios oficiales de iLEAPP (iOS) y ALEAPP (Android), sin modificar. Por eso cada instalador pesa entre 150 y 180 MB más. No hay que instalar Python ni nada adicional.
 
 - **macOS:** van como los `.dmg` oficiales dentro de la app. La primera vez que se usa la decodificación, la suite comprueba la huella del `.dmg` e instala la herramienta en su carpeta de trabajo.
-- **Linux:** van como AppImage y necesitan glibc 2.35 o posterior (Ubuntu 22.04, Debian 12 o más recientes).
+- **Linux:** van como los AppImage oficiales, comprimidos. La primera vez que se usan, la suite los descomprime en su carpeta de trabajo comprobando la huella. Necesitan glibc 2.35 o posterior (Ubuntu 22.04, Debian 12 o más recientes).
 - **Windows:** van como `ileapp.exe` y `aleapp.exe` portables.
 
 Si una herramienta no puede arrancar en el equipo, el paso de decodificación lo indica y el resto de la extracción no se ve afectado.

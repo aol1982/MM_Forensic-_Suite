@@ -150,8 +150,9 @@ jobs:
                 cp "$work/$file" "$res/$tool/$file"
                 echo "$got  $file" > "$res/$tool/SHA256SUMS.txt" ;;
               *.AppImage)
-                cp "$work/$file" "$res/$tool/$tool.AppImage"
-                chmod +x "$res/$tool/$tool.AppImage" ;;
+                # Comprimido: así el empaquetado no lo trata como un ejecutable propio ni lo altera.
+                gzip -1 -c "$work/$file" > "$res/$tool/$tool.AppImage.gz"
+                echo "$got  $tool.AppImage" > "$res/$tool/SHA256SUMS.txt" ;;
               *.zip)
                 python -m zipfile -e "$work/$file" "$work/$tool"
                 cp "$work/$tool/$tool.exe" "$res/$tool/"
@@ -178,6 +179,27 @@ jobs:
           releaseName: "MM Forensic Suite ${{ github.ref_name }}"
           releaseBody: "Instaladores para macOS, Windows y Linux. Consulta docs/INSTALACION.md."
           releaseDraft: true
+
+      - name: Comprobar las herramientas dentro del AppImage (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=$(realpath "$(ls frontend/src-tauri/target/release/bundle/appimage/*.AppImage | head -1)")
+          res=$(realpath frontend/src-tauri/resources)
+          chmod +x "$app"
+          tmp=$(mktemp -d)
+          (cd "$tmp" && "$app" --appimage-extract >/dev/null)
+          # adb debe seguir arrancando después del empaquetado.
+          adb=$(find "$tmp/squashfs-root" -path "*platform-tools/adb" | head -1)
+          "$adb" version
+          # iLEAPP y ALEAPP deben ir idénticos a los descargados.
+          for t in ileapp aleapp; do
+            gz=$(find "$tmp/squashfs-root" -name "$t.AppImage.gz" | head -1)
+            test -n "$gz"
+            cmp "$gz" "$res/leapp/$t/$t.AppImage.gz"
+          done
+          echo "Herramientas incluidas verificadas"
 
       - name: Guardar instaladores como artefactos
         uses: actions/upload-artifact@v4

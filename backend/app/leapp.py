@@ -124,8 +124,39 @@ def _prepare_macos_app(tool: str, dmg: Path) -> Path | None:
     return exe if exe.is_file() else None
 
 
+def _prepare_linux_appimage(tool: str, gz: Path) -> Path | None:
+    """Descomprime el AppImage oficial en la carpeta de trabajo (una sola vez), comprobando su huella.
+
+    En Linux va comprimido dentro del instalador para que el empaquetado no lo trate como un
+    ejecutable propio y lo altere."""
+    import gzip
+
+    dest = _work_base() / "leapp" / VERSION / f"{tool}.AppImage"
+    if dest.is_file() and os.access(dest, os.X_OK):
+        return dest
+    expected = _expected_sha(gz.parent, dest.name)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".parcial")
+    digest = hashlib.sha256()
+    try:
+        with gzip.open(gz, "rb") as src, open(tmp, "wb") as out:
+            while chunk := src.read(1 << 20):
+                digest.update(chunk)
+                out.write(chunk)
+    except (OSError, EOFError) as exc:
+        tmp.unlink(missing_ok=True)
+        raise LeappError(f"No se pudo preparar {TOOLS[tool]}: {exc}") from exc
+    if expected and digest.hexdigest() != expected:
+        tmp.unlink(missing_ok=True)
+        raise LeappError(f"La huella de {gz.name} no coincide con la publicada: no se usará")
+    tmp.chmod(0o755)
+    tmp.replace(dest)
+    return dest
+
+
 def find_tool(tool: str, prepare: bool = False) -> Path | None:
-    """Ejecutable de iLEAPP/ALEAPP. Con prepare=True instala la app de macOS desde su .dmg si hace falta."""
+    """Ejecutable de iLEAPP/ALEAPP. Con prepare=True deja lista la herramienta si viene empaquetada
+    (app de macOS dentro de su .dmg, AppImage comprimido en Linux)."""
     if tool not in TOOLS:
         raise LeappError(f"Herramienta desconocida: {tool}")
     explicit = os.environ.get(f"MMFS_{tool.upper()}")
@@ -138,6 +169,12 @@ def find_tool(tool: str, prepare: bool = False) -> Path | None:
         for cand in (folder / f"{tool}.exe", folder / f"{tool}.AppImage", folder / tool):
             if cand.is_file():
                 return cand
+        gz = folder / f"{tool}.AppImage.gz"
+        if gz.is_file() and sys.platform.startswith("linux"):
+            ready = _work_base() / "leapp" / VERSION / f"{tool}.AppImage"
+            if ready.is_file() and os.access(ready, os.X_OK):
+                return ready
+            return _prepare_linux_appimage(tool, gz) if prepare else gz
         dmgs = sorted(folder.glob("*.dmg"))
         if dmgs and sys.platform == "darwin":
             installed = _work_base() / "leapp" / VERSION / f"{TOOLS[tool]}.app" / "Contents" / "MacOS" / tool

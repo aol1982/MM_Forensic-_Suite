@@ -183,8 +183,8 @@ ya adquirida; no hablan con el equipo.
 - Lo que estas herramientas decodifican es un punto de partida: cada dato que se use como conclusión debe
   verificarse en la fuente (el archivo de origen aparece junto a cada artefacto).
 
-En macOS se incluye el `.dmg` oficial sin modificar: la primera vez que se usa, la suite comprueba su huella e
-instala la app en su carpeta de trabajo. API: `GET /api/leapp`, `POST /api/scans/{id}/open-decoded`.
+En macOS se incluye el `.dmg` oficial sin modificar y en Linux el AppImage oficial comprimido: la primera vez que
+se usa, la suite comprueba su huella y deja la herramienta lista en su carpeta de trabajo. API: `GET /api/leapp`, `POST /api/scans/{id}/open-decoded`.
 Comprobación de arranque: `forensic-engine --leapp-check`.
 
 ## Autoría, términos de uso y terceros

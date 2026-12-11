@@ -79,3 +79,30 @@ def test_run_unavailable(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path / "vacio"))
     with pytest.raises(leapp.LeappUnavailable):
         asyncio.run(leapp.run("aleapp", "fs", [tmp_path], tmp_path / "out"))
+
+
+def test_linux_appimage_is_unpacked_once_and_verified(tmp_path, monkeypatch):
+    import gzip
+    import hashlib
+    if not sys.platform.startswith("linux"):
+        return
+    monkeypatch.delenv("MMFS_ALEAPP", raising=False)
+    monkeypatch.setenv("MMFS_LEAPP_DIR", str(tmp_path / "leapp"))
+    monkeypatch.setenv("FE_WORK_DIR", str(tmp_path / "trabajo"))
+    folder = tmp_path / "leapp" / "aleapp"
+    folder.mkdir(parents=True)
+    payload = b"#!/bin/sh\necho ALEAPP prueba\n"
+    with gzip.open(folder / "aleapp.AppImage.gz", "wb") as fh:
+        fh.write(payload)
+    (folder / "SHA256SUMS.txt").write_text(f"{hashlib.sha256(payload).hexdigest()}  aleapp.AppImage\n")
+    assert leapp.find_tool("aleapp") == folder / "aleapp.AppImage.gz"      # sin preparar: solo se localiza
+    ready = leapp.find_tool("aleapp", prepare=True)
+    assert ready == tmp_path / "trabajo" / "leapp" / leapp.VERSION / "aleapp.AppImage"
+    assert ready.read_bytes() == payload and ready.stat().st_mode & 0o111
+    assert leapp.find_tool("aleapp") == ready
+    # una huella que no coincide impide usar la herramienta
+    ready.unlink()
+    (folder / "SHA256SUMS.txt").write_text("0" * 64 + "  aleapp.AppImage\n")
+    with pytest.raises(leapp.LeappError):
+        leapp.find_tool("aleapp", prepare=True)
+    assert not ready.exists()
