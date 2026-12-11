@@ -277,7 +277,7 @@ class AndroidDeepExtraction:
                         sha.update(chunk)
                         md5.update(chunk)
                 size = path.stat().st_size
-                w.writerow([str(path.relative_to(self.root)), size, sha.hexdigest(), md5.hexdigest()])
+                w.writerow([path.relative_to(self.root).as_posix(), size, sha.hexdigest(), md5.hexdigest()])
                 count += 1
                 total += size
         self.report.artifacts[str(out)] = hashlib.sha256(out.read_bytes()).hexdigest()
