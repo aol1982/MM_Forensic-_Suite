@@ -45,6 +45,16 @@
 - CSP de la ventana: `connect-src` permite solo `127.0.0.1`.
 - El sidecar se lanza desde Rust; la capacidad `shell` **no** se expone a JavaScript.
 
+### Visor del caso (`backend/forense/visor`)
+
+El visor se abre en el navegador del sistema, en `127.0.0.1` y en un puerto aleatorio, y muestra todo el contenido del caso. Por eso tiene sus propias protecciones:
+
+- Cada visor tiene un token aleatorio. Llega una sola vez en la URL que abre la suite y se cambia por una cookie `HttpOnly` y `SameSite=Strict`; la dirección queda sin el token.
+- Sin esa cookie, toda petición recibe 403.
+- Solo acepta los nombres de servidor `127.0.0.1`, `localhost` y `::1`. Así se bloquea el ataque de *DNS rebinding*, con el que una página externa podría leer el caso.
+- Los marcadores del perito (`POST /marcar`) solo se aceptan como JSON y desde la propia página del visor, nunca desde otro sitio.
+- Los archivos se entregan solo si están dentro de la carpeta del caso: la ruta se compara por componentes (`is_relative_to`), no por el inicio del texto, para no servir una carpeta hermana como `Caso10` desde `Caso1`.
+
 ## Privilegios y túnel RemoteXPC (iOS / iPadOS 17+)
 
 Desde iOS 17, Apple traslada los servicios de desarrollador y parte de los de diagnóstico a RemoteXPC sobre una interfaz de red virtual (utun/TUN/Wintun). Crear esa interfaz requiere privilegios de administrador.
