@@ -3,7 +3,7 @@
   "private": true,
   "author": "Alfredo Molina, MM Consulting",
   "license": "GPL-3.0-or-later",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
