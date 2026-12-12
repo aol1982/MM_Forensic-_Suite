@@ -9,12 +9,14 @@ del perito y el informe de hallazgos.
 import datetime as dt
 import hashlib
 import json
+import secrets
 import shutil
 import sqlite3
 import subprocess
 from pathlib import Path
+from urllib.parse import urlencode, urlsplit
 
-from flask import Flask, abort, g, jsonify, render_template, request, send_file, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
 from .. import __version__, COPYRIGHT, AUTOR, db
 from ..caso import Caso, ZONA_LOCAL, ahora, hash_archivo
@@ -33,10 +35,49 @@ EXT_VID = (".mov", ".mp4", ".m4v", ".3gp")
 EXT_AUD = (".m4a", ".mp3", ".aac", ".opus", ".ogg", ".amr", ".caf", ".wav")
 
 
-def crear_app(ruta_caso):
+HOSTS_LOCALES = {"127.0.0.1", "localhost", "::1"}
+
+
+def _iguales(a, b):
+    return secrets.compare_digest(str(a).encode("utf-8"), str(b).encode("utf-8"))
+
+
+def _proteger(app, token):
+    """Solo quien abrió el visor desde la suite puede usarlo.
+
+    - El token llega una vez en la URL y se cambia por una cookie HttpOnly y SameSite=Strict.
+    - Se rechaza cualquier nombre de servidor que no sea local (ataques de «DNS rebinding»).
+    - Los POST deben venir de la propia página del visor (sin escrituras desde otros sitios).
+    """
+    cookie = "visor_" + hashlib.sha256(token.encode("utf-8")).hexdigest()[:12]
+
+    @app.before_request
+    def verificar():
+        if urlsplit("//" + request.host).hostname not in HOSTS_LOCALES:
+            abort(400)
+        entregado = request.args.get("token")
+        if entregado is not None:
+            if not _iguales(entregado, token):
+                abort(403)
+            resto = [(k, v) for k, v in request.args.items(multi=True) if k != "token"]
+            respuesta = redirect(request.path + ("?" + urlencode(resto) if resto else ""))
+            respuesta.set_cookie(cookie, token, httponly=True, samesite="Strict")
+            return respuesta
+        if not _iguales(request.cookies.get(cookie, ""), token):
+            abort(403)
+        if request.method == "POST":
+            origen = request.headers.get("Origin")
+            if origen and origen != f"{request.scheme}://{request.host}":
+                abort(403)
+        return None
+
+
+def crear_app(ruta_caso, token=None):
     caso = Caso(ruta_caso)
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config["CASO"] = caso
+    app.config["TOKEN"] = token or secrets.token_urlsafe(32)
+    _proteger(app, app.config["TOKEN"])
     cache = caso.raiz / "Trabajo" / "_miniaturas"
     cache.mkdir(parents=True, exist_ok=True)
 
@@ -262,8 +303,13 @@ def crear_app(ruta_caso):
 
     @app.route("/marcar", methods=["POST"])
     def marcar():
-        d = request.get_json(force=True)
-        aid = int(d["id"])
+        if not request.is_json:
+            abort(415)
+        d = request.get_json(silent=True)
+        try:
+            aid = int(d["id"])
+        except (TypeError, KeyError, ValueError):
+            abort(400)
         if d.get("quitar"):
             con().execute("DELETE FROM marcadores WHERE artefacto_id=?", (aid,))
         else:
@@ -321,7 +367,7 @@ def crear_app(ruta_caso):
     @app.route("/archivo/<path:rel>")
     def archivo(rel):
         p = (caso.raiz / rel).resolve()
-        if not str(p).startswith(str(caso.raiz)) or not p.is_file():
+        if not p.is_relative_to(caso.raiz) or not p.is_file():
             abort(404)
         if request.args.get("mini") and p.suffix.lower() in (".heic", ".heif"):
             # Chrome no muestra HEIC: en macOS se convierte con «sips» a una miniatura JPEG
@@ -354,9 +400,10 @@ def _fts(q):
 
 def ejecutar(ruta_caso, puerto=5050, abrir=True):
     app = crear_app(ruta_caso)
+    url = f"http://127.0.0.1:{puerto}/?token={app.config['TOKEN']}"
     if abrir:
         import threading
         import webbrowser
-        threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{puerto}")).start()
-    print(f"Visor en http://127.0.0.1:{puerto}  (Ctrl+C para cerrar)")
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    print(f"Visor en {url}  (Ctrl+C para cerrar)")
     app.run(host="127.0.0.1", port=puerto, debug=False)

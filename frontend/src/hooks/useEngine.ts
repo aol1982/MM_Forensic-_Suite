@@ -530,7 +530,7 @@ export function useEngine() {
     async (caseDir: string) => {
       try {
         const r = await client.current?.post<{ url: string }>("/api/suite/viewer", { path: caseDir });
-        if (r) log("success", `Visor del caso abierto en ${r.url}`, "visor");
+        if (r) log("success", `Visor del caso abierto en ${r.url.split("?")[0]}`, "visor");
       } catch (e) {
         log("error", `No se pudo abrir el visor: ${String(e)}`, "visor");
       }

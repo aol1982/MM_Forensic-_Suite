@@ -129,7 +129,7 @@ def reconstruir(dir_backup, destino, clave=None, progreso=None):
             if not src.exists():
                 continue
             dst = fs / dom / rel
-            if not str(dst.resolve()).startswith(str(fs.resolve())):
+            if not dst.resolve().is_relative_to(fs.resolve()):
                 continue  # ruta maliciosa
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)

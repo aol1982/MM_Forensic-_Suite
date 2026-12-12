@@ -579,8 +579,9 @@ def create_app(settings: Settings) -> FastAPI:
             from werkzeug.serving import make_server
             from forense.visor.app import crear_app
 
-            server = make_server("127.0.0.1", 0, crear_app(root), threaded=True)
-            url = f"http://127.0.0.1:{server.server_port}/"
+            visor = crear_app(root)
+            server = make_server("127.0.0.1", 0, visor, threaded=True)
+            url = f"http://127.0.0.1:{server.server_port}/?token={visor.config['TOKEN']}"
             threading.Thread(target=server.serve_forever, daemon=True, name="visor").start()
             viewers[root] = url
         import webbrowser
