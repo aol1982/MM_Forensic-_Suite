@@ -1,5 +1,4 @@
-# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
-# Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
+# MM Forensic Suite — Copyright © 2026 Alfredo Molina, MM Consulting. Licencia GPL-3.0-or-later: ver LICENSE.
 """Adquisición de iPhone/iPad por cable con pymobiledevice3 (macOS).
 
 Requisitos: el equipo desbloqueado con el código que entrega el titular, conectado por cable,

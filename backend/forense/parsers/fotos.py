@@ -1,5 +1,4 @@
-# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
-# Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
+# MM Forensic Suite — Copyright © 2026 Alfredo Molina, MM Consulting. Licencia GPL-3.0-or-later: ver LICENSE.
 """Fotos y videos: Photos.sqlite (fecha, GPS, papelera, app que la guardó) y EXIF de los archivos."""
 
 import datetime as dt

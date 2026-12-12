@@ -1,6 +1,6 @@
 # Aviso de componentes de terceros
 
-MM Forensic Suite incluye en sus instaladores los componentes siguientes. Cada uno se rige por su propia licencia; nada en el archivo [LICENSE](../LICENSE) de la suite las modifica ni las restringe. El código fuente de cada componente está disponible en el enlace indicado, en la versión o commit que se fija en `backend/requirements.txt` y en `.github/workflows/instaladores.yml`.
+MM Forensic Suite incluye en sus instaladores los componentes siguientes. Cada uno se rige por su propia licencia; nada en la licencia de la suite ([LICENSE](../LICENSE), GPL-3.0-or-later) las modifica ni las restringe. El código fuente de cada componente está disponible en el enlace indicado, en la versión o commit que se fija en `backend/requirements.txt` y en `.github/workflows/instaladores.yml`.
 
 ## Herramientas forenses
 
@@ -35,7 +35,7 @@ MM Forensic Suite incluye en sus instaladores los componentes siguientes. Cada u
 ## Notas
 
 - **MVT License 1.1** solo permite usar MVT con el consentimiento de la persona cuyo equipo se analiza. La suite exige la confirmación de la autorización del titular antes de ejecutar cualquier módulo.
-- **pymobiledevice3 es GPL-3.0.** Usar la suite internamente no plantea obligaciones adicionales. Si se **distribuyen** los instaladores a terceros, hay que ofrecer también el código fuente correspondiente en los términos de la GPL. Si se quiere distribuir la suite con otra licencia, conviene revisarlo antes con un abogado.
+- **pymobiledevice3 es GPL-3.0-or-later.** Por eso la suite completa se publica con la misma licencia, GPL-3.0-or-later ([LICENSE](../LICENSE)), y su código fuente está disponible en el repositorio público. Quien redistribuya los instaladores debe ofrecer también ese código fuente.
 - **EUPL-1.2** y **Apache-2.0** exigen conservar sus avisos de copyright y licencia, que van con este archivo y dentro de los paquetes de cada componente.
 - **Platform-Tools y Google USB Driver** se descargan de los servidores de Google durante la compilación y se incluyen sin modificar. Sus binarios están sujetos a los términos del Android SDK; si se van a **distribuir** los instaladores a terceros, conviene revisar esos términos.
 - **iLEAPP y ALEAPP** se distribuyen como los publican sus autores (Copyright (c) 2020 Alexis Brignoni, licencia MIT). Cada binario incluye a su vez bibliotecas de terceros con sus propios avisos: en Windows van en la carpeta `LICENSES` junto al ejecutable; en macOS y Linux, dentro de la aplicación de cada herramienta.

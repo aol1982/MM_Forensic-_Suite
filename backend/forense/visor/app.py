@@ -1,5 +1,4 @@
-# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
-# Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
+# MM Forensic Suite — Copyright © 2026 Alfredo Molina, MM Consulting. Licencia GPL-3.0-or-later: ver LICENSE.
 """Visor local de análisis (Flask). Se abre en http://127.0.0.1:5050 y no necesita internet.
 
 Funciona en solo lectura sobre la base del caso; lo único que escribe son los marcadores

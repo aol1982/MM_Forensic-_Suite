@@ -1,5 +1,4 @@
-# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
-# Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
+# MM Forensic Suite — Copyright © 2026 Alfredo Molina, MM Consulting. Licencia GPL-3.0-or-later: ver LICENSE.
 """Puente con el flujo de dictámenes de n8n.
 
 1. Arma el «paquete para dictamen» del caso: equipos, hashes, verificación de integridad, hallazgos marcados en

@@ -31,7 +31,7 @@
     "targets": "all",
     "category": "DeveloperTool",
     "publisher": "Alfredo Molina, MM Consulting",
-    "copyright": "Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.",
+    "copyright": "Copyright © 2026 Alfredo Molina, MM Consulting. Licencia GPL-3.0-or-later.",
     "shortDescription": "Extracción y análisis forense de iPhone, iPad y Android",
     "externalBin": [
       "binaries/forensic-engine",

@@ -1,5 +1,4 @@
-# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
-# Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
+# MM Forensic Suite — Copyright © 2026 Alfredo Molina, MM Consulting. Licencia GPL-3.0-or-later: ver LICENSE.
 """Línea de comandos de ForenseApple.
 
   python3 -m forense nuevo-caso   CARPETA --numero N --perito "..." --titular "..." --autorizacion "..."
@@ -41,7 +40,7 @@ def main(argv=None):
     if not argv or argv[:1] in (["menu"], ["gui"]):
         sys.exit("La interfaz gráfica es MM Forensic Suite. Use los subcomandos (forense --help) para la línea de comandos.")
     p = argparse.ArgumentParser(prog="forense", description=f"MM Forensic Suite {__version__} (módulo forense): extracción y análisis de iPhone/iPad",
-                                epilog=f"{COPYRIGHT} Uso exclusivo del titular (ver LICENCIA.txt).")
+                                epilog=f"{COPYRIGHT} Software libre, sin garantía (ver LICENSE).")
     p.add_argument("--version", action="version", version=f"MM Forensic Suite {__version__} · {COPYRIGHT}")
     sub = p.add_subparsers(dest="cmd", required=True)
 

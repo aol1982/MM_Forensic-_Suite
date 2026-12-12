@@ -1,5 +1,4 @@
-/* ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
-   Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt. */
+/* MM Forensic Suite — Copyright © 2026 Alfredo Molina, MM Consulting. Licencia GPL-3.0-or-later: ver LICENSE. */
 // Marcadores del perito: clic en la estrella para marcar/desmarcar un hallazgo.
 // Envía el cambio al visor; si se rechaza (sesión vencida o sin permiso), no se marca nada.
 async function enviarMarca(datos){

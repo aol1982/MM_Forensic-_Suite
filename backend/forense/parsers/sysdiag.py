@@ -1,5 +1,4 @@
-# ForenseApple — Copyright © 2026 Alfredo Molina, MM Consulting. Todos los derechos reservados.
-# Uso privativo y exclusivo del titular. Prohibida su copia, modificación o distribución sin autorización escrita. Ver LICENCIA.txt.
+# MM Forensic Suite — Copyright © 2026 Alfredo Molina, MM Consulting. Licencia GPL-3.0-or-later: ver LICENSE.
 """Analizadores de archivos del sysdiagnose que NO dependen del registro unificado (logarchive):
 
   · Permisos de privacidad (TCC.db): qué apps tienen acceso a micrófono, cámara, contactos, fotos…

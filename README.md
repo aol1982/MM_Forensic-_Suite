@@ -189,6 +189,18 @@ En macOS se incluye el `.dmg` oficial sin modificar y en Linux el AppImage ofici
 se usa, la suite comprueba su huella y deja la herramienta lista en su carpeta de trabajo. API: `GET /api/leapp`, `POST /api/scans/{id}/open-decoded`.
 Comprobación de arranque: `forensic-engine --leapp-check`.
 
-## Autoría, términos de uso y terceros
+## Autoría, licencia y terceros
 
-© 2026 **Alfredo Molina**, MM Consulting. Términos en [LICENSE](LICENSE). Los componentes de terceros conservan sus propias licencias: [docs/AVISO_TERCEROS.md](docs/AVISO_TERCEROS.md).
+© 2026 **Alfredo Molina**, MM Consulting.
+
+MM Forensic Suite es **software libre**: se puede usar, estudiar, modificar y redistribuir según los términos de la [Licencia Pública General de GNU, versión 3 o posterior (GPL-3.0-or-later)](LICENSE). Quien distribuya la suite, original o modificada, debe hacerlo con la misma licencia, ofrecer el código fuente y conservar el aviso de autoría. Se entrega **sin ninguna garantía**: un resultado sin hallazgos no prueba que el dispositivo esté libre de compromiso.
+
+Los componentes de terceros conservan sus propias licencias: [docs/AVISO_TERCEROS.md](docs/AVISO_TERCEROS.md).
+
+### Uso responsable
+
+Este aviso no es una condición de la licencia, pero sí una obligación legal y ética de quien usa la suite:
+
+- Úsela solo sobre dispositivos propios o con la **autorización expresa de su titular**. Analizar el teléfono de otra persona sin su consentimiento puede ser delito.
+- Quien la usa responde de cumplir la legislación aplicable, incluida la de protección de datos y privacidad, y de custodiar la información que extraiga, guarde o exporte.
+- El módulo MVT, por su propia licencia (MVT License 1.1), solo puede usarse con el consentimiento de la persona cuyo equipo se analiza.
