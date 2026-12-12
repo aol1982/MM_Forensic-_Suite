@@ -1,6 +1,8 @@
 # MM Forensic Suite
 
-Suite de escritorio para **macOS, Windows y Linux** de extracción y análisis forense de **iPhone (iOS)** e **iPad (iPadOS)**. Reúne en una sola aplicación, con una sola interfaz y una sola carpeta de caso, las herramientas propias del perito (antes *iOS Info Extrac* y *ForenseApple*) y las de terceros que se usan en la práctica pericial: MVT de Amnistía Internacional, el kit sysdiagnose del CERT-UE y el lector de registro unificado de Mandiant.
+Suite de escritorio para **macOS, Windows y Linux** de extracción y análisis forense de **dispositivos iOS y Android** (iPhone, iPad y teléfonos o tabletas Android). Detecta spyware como Pegasus, stalkerware e indicadores de compromiso. Reúne en una sola aplicación, con una sola interfaz y una sola carpeta de caso, las herramientas propias del perito (antes *iOS Info Extrac* y *ForenseApple*) y las de terceros que se usan en la práctica pericial: MVT de Amnistía Internacional, el kit sysdiagnose del CERT-UE, el lector de registro unificado de Mandiant, e iLEAPP y ALEAPP.
+
+La pantalla principal reconoce cualquier dispositivo conectado por USB, sea iOS o Android, con su marca, modelo y versión del sistema. Los módulos de la tabla de abajo son los de iOS; los de Android se describen en [Módulo Android](#módulo-android-adb-solo-lectura) y [Pantalla inicial](#pantalla-inicial-cualquier-dispositivo).
 
 Autor: **Alfredo Molina** · MM Consulting.
 
@@ -19,7 +21,7 @@ En la pantalla principal, con el equipo conectado por USB:
 
 Al terminar, los resultados se ven por severidad en la misma pantalla, con la pestaña **Módulos ejecutados**, el botón **Abrir visor** (explorador del caso en el navegador) y **Carpeta del caso**.
 
-## Módulos
+## Módulos (iOS)
 
 | # | Módulo | Proveedor | Necesita equipo |
 |---|---|---|---|
